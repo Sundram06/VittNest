@@ -1,12 +1,24 @@
-import instruments from "../../assets/instruments.json" with { type: "json" };
 import { Stock } from "../models/stock.model.mjs";
+import { instrumentMaster } from "./instrument-master.service.mjs";
 
-// Fallback for stocks saved without an instrumentKey.
-const symbolToKeyFallback = new Map(instruments.map((i) => [i.trading_symbol, i.instrument_key]));
-const keyToSymbol = new Map(instruments.map((i) => [i.instrument_key, i.trading_symbol]));
+// Keys learned from stocks in the database, for symbols the instrument list
+// does not know.
+const keyToSymbol = new Map();
 
 const activeInstrumentKeys = new Set();
 let onChangeCallback = null;
+
+/**
+ * The key to price a stock with. A stored key wins, unless Upstox's live list
+ * no longer has it: that happens after a split changes the ISIN, and the old
+ * key then returns no price at all. The override only applies when the list
+ * really came from Upstox; the bundled fallback is older than most stored keys.
+ */
+function resolveKey(symbol, storedKey) {
+	const live = instrumentMaster.status().source === "upstox";
+	if (storedKey && (!live || instrumentMaster.hasKey(storedKey))) return storedKey;
+	return instrumentMaster.keyForSymbol(symbol) ?? storedKey ?? null;
+}
 
 export const subscriptionService = {
 	async syncFromDB() {
@@ -21,13 +33,11 @@ export const subscriptionService = {
 			if (seen.has(stock.stockName)) continue;
 			seen.add(stock.stockName);
 
-			const key = stock.instrumentKey || symbolToKeyFallback.get(stock.stockName);
+			const key = resolveKey(stock.stockName, stock.instrumentKey);
 			if (!key) continue;
 
 			activeInstrumentKeys.add(key);
-			if (!keyToSymbol.has(key)) {
-				keyToSymbol.set(key, stock.stockName);
-			}
+			if (!instrumentMaster.symbolForKey(key)) keyToSymbol.set(key, stock.stockName);
 		}
 
 		return [...activeInstrumentKeys];
@@ -38,22 +48,22 @@ export const subscriptionService = {
 	},
 
 	addSymbol(symbol, instrumentKey) {
-		const key = instrumentKey || symbolToKeyFallback.get(symbol);
+		const key = resolveKey(symbol, instrumentKey);
 		if (!key || activeInstrumentKeys.has(key)) return;
 		activeInstrumentKeys.add(key);
-		if (!keyToSymbol.has(key)) {
-			keyToSymbol.set(key, symbol);
-		}
+		if (!instrumentMaster.symbolForKey(key)) keyToSymbol.set(key, symbol);
 		onChangeCallback?.([key]);
 	},
 
 	symbolForKey(instrumentKey) {
-		return keyToSymbol.get(instrumentKey) ?? instrumentKey;
+		return keyToSymbol.get(instrumentKey) ?? instrumentMaster.symbolForKey(instrumentKey) ?? instrumentKey;
 	},
 
 	keyForSymbol(symbol) {
-		return symbolToKeyFallback.get(symbol) ?? null;
+		return instrumentMaster.keyForSymbol(symbol);
 	},
+
+	resolveKey,
 
 	onSubscriptionChange(callback) {
 		onChangeCallback = callback;

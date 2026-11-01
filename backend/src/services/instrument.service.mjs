@@ -1,5 +1,5 @@
 import fetch from "node-fetch";
-import instruments from "../../assets/instruments.json" with { type: "json" };
+import { instrumentMaster } from "./instrument-master.service.mjs";
 import { getAnalyticsToken } from "../providers/analytics-token.provider.mjs";
 import { logError, logInfo } from "../utils/logger.mjs";
 import { TtlCache } from "../utils/ttl-cache.mjs";
@@ -56,7 +56,7 @@ export const searchInstruments = async (query) => {
 
 const localSearch = (q) => {
 	const results = [];
-	for (const i of instruments) {
+	for (const i of instrumentMaster.all()) {
 		if (results.length >= 25) break;
 		const nameMatch = i.name && i.name.toLowerCase().includes(q);
 		const symbolMatch = i.trading_symbol && i.trading_symbol.toLowerCase().includes(q);
