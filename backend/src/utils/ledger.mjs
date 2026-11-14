@@ -33,15 +33,25 @@ const round2 = (n) => parseFloat(n.toFixed(2));
  *        significant for same-day lots, so pass them already sorted.
  * @param {Array<{id: string, date: Date, quantity: number, price: number}>} input.sells
  *        Sell events in any order. Ties on the same date keep input order.
+ * @param {Array<{id: string, type: "SPLIT", date: Date, from: number, to: number}>} [input.actions]
+ *        Corporate actions. Each applies at the start of its trading day, to
+ *        shares bought before that day and still held.
  * @returns {{
- *   lots: Array<{id, quantitySold, sellingPrice, dateSold, pnl}>,
+ *   lots: Array<{id, quantitySold, sellingPrice, dateSold, pnl, splitFactor, segments}>,
  *   sells: Array<{id, allocations: Array<{lotId, quantity, buyPrice, pnl}>, pnl}>,
+ *   actions: Array<{id, heldBefore, heldAfter, bonusQuantity}>,
  *   remainingQuantity: number,
  *   remainingCost: number,
  *   shortfall: null | {sellId, date, requested, filled}
  * }}
+ *
+ * A lot's working quantity, price and sale figures describe its current share
+ * units. When a split converts a lot, the shares already sold are closed off as
+ * a segment with their original figures, and the held shares start a new one.
+ * The flat sale fields in the output are restated in the lot's final units, so
+ * held shares = quantity × splitFactor − quantitySold.
  */
-export function replayLedger({ lots, sells }) {
+export function replayLedger({ lots, sells, actions = [] }) {
 	const state = lots.map((lot) => ({
 		id: String(lot.id),
 		date: lot.date,
@@ -53,16 +63,76 @@ export function replayLedger({ lots, sells }) {
 		sellingPrice: 0,
 		dateSold: null,
 		pnl: 0,
+		splitFactor: 1,
+		closed: [],
+		lastDateSold: null,
 	}));
 
 	const orderedSells = sells
 		.map((sell, seq) => ({ ...sell, seq, time: toTime(sell.date) }))
 		.sort((a, b) => a.time - b.time || a.seq - b.seq);
 
+	const orderedActions = actions
+		.map((action, seq) => ({ ...action, seq, day: dayKey(action.date) }))
+		.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.seq - b.seq));
+
+	const held = (lot) => lot.quantity - lot.quantitySold;
+	const actionResults = [];
+
+	const applySplit = (action) => {
+		const affected = state.filter((lot) => lot.day < action.day && held(lot) > 0);
+		const heldBefore = affected.reduce((sum, lot) => sum + held(lot), 0);
+		const heldAfter = Math.floor((heldBefore * action.to) / action.from);
+
+		// Each older lot is floored and passes its fraction, with that fraction's
+		// cost, to the newest lot. The newest then holds whatever the floored total
+		// leaves, at the blended price, so the fraction the broker drops leaves at
+		// the average cost and every other share keeps its cost.
+		let assigned = 0;
+		let carriedQuantity = 0;
+		let carriedCost = 0;
+		affected.forEach((lot, i) => {
+			const exact = (held(lot) * action.to) / action.from;
+			const price = (lot.avgPrice * action.from) / action.to;
+			const isNewest = i === affected.length - 1;
+			const newQuantity = isNewest ? heldAfter - assigned : Math.floor(exact);
+			assigned += newQuantity;
+			if (!isNewest) {
+				carriedQuantity += exact - newQuantity;
+				carriedCost += (exact - newQuantity) * price;
+			}
+			if (lot.quantitySold > 0) {
+				lot.closed.push({ factor: lot.splitFactor, ...segmentOf(lot), quantity: lot.quantitySold });
+			}
+			lot.quantity = newQuantity;
+			lot.avgPrice =
+				isNewest && carriedQuantity > 0 ? (exact * price + carriedCost) / (exact + carriedQuantity) : price;
+			lot.quantitySold = 0;
+			lot.sellingPrice = 0;
+			lot.dateSold = null;
+			lot.pnl = 0;
+			lot.splitFactor *= action.to / action.from;
+		});
+
+		return { heldBefore, heldAfter, bonusQuantity: 0 };
+	};
+
+	let nextAction = 0;
+	const applyActionsThrough = (day) => {
+		while (nextAction < orderedActions.length && orderedActions[nextAction].day <= day) {
+			const action = orderedActions[nextAction++];
+			const outcome =
+				action.type === "SPLIT" ? applySplit(action) : { heldBefore: 0, heldAfter: 0, bonusQuantity: 0 };
+			actionResults.push({ id: action.id == null ? null : String(action.id), ...outcome });
+		}
+	};
+
 	const sellResults = [];
 	let shortfall = null;
 
 	for (const sell of orderedSells) {
+		applyActionsThrough(dayKey(sell.date));
+
 		const quantityToSell = Number(sell.quantity);
 		const sellingPrice = Number(sell.price);
 		let remainingToSell = quantityToSell;
@@ -70,9 +140,7 @@ export function replayLedger({ lots, sells }) {
 
 		// Eligible lots: dated on/before the sell, with shares left. Keep ledger
 		// order, then group consecutive lots that share a trading day.
-		const eligible = state.filter(
-			(lot) => lot.time <= sell.time && lot.quantity - lot.quantitySold > 0,
-		);
+		const eligible = state.filter((lot) => lot.time <= sell.time && held(lot) > 0);
 		const groups = [];
 		for (const lot of eligible) {
 			const last = groups[groups.length - 1];
@@ -83,16 +151,13 @@ export function replayLedger({ lots, sells }) {
 		for (const group of groups) {
 			if (remainingToSell <= 0) break;
 
-			const totalGroupAvailable = group.reduce(
-				(sum, lot) => sum + lot.quantity - lot.quantitySold,
-				0,
-			);
+			const totalGroupAvailable = group.reduce((sum, lot) => sum + held(lot), 0);
 			const toSellFromGroup = Math.min(remainingToSell, totalGroupAvailable);
 			let allocated = 0;
 
 			for (let i = 0; i < group.length; i++) {
 				const lot = group[i];
-				const available = lot.quantity - lot.quantitySold;
+				const available = held(lot);
 
 				const sellQty =
 					i === group.length - 1
@@ -103,10 +168,10 @@ export function replayLedger({ lots, sells }) {
 
 				const pnl = round2(sellQty * (sellingPrice - lot.avgPrice));
 				const newQtySold = lot.quantitySold + sellQty;
-				lot.sellingPrice =
-					(lot.sellingPrice * lot.quantitySold + sellingPrice * sellQty) / newQtySold;
+				lot.sellingPrice = (lot.sellingPrice * lot.quantitySold + sellingPrice * sellQty) / newQtySold;
 				lot.quantitySold = newQtySold;
 				lot.dateSold = sell.date;
+				lot.lastDateSold = sell.date;
 				lot.pnl = round2(lot.pnl + pnl);
 
 				allocations.push({ lotId: lot.id, quantity: sellQty, buyPrice: lot.avgPrice, pnl });
@@ -133,10 +198,12 @@ export function replayLedger({ lots, sells }) {
 		}
 	}
 
+	if (!shortfall) applyActionsThrough("￿");
+
 	let remainingQuantity = 0;
 	let remainingCost = 0;
 	for (const lot of state) {
-		const unsold = lot.quantity - lot.quantitySold;
+		const unsold = held(lot);
 		if (unsold > 0) {
 			remainingQuantity += unsold;
 			remainingCost += unsold * lot.avgPrice;
@@ -144,17 +211,49 @@ export function replayLedger({ lots, sells }) {
 	}
 
 	return {
-		lots: state.map(({ id, quantitySold, sellingPrice, dateSold, pnl }) => ({
-			id,
-			quantitySold,
-			sellingPrice,
-			dateSold,
-			pnl,
-		})),
+		lots: state.map(lotOutput),
 		sells: sellResults,
+		actions: actionResults,
 		remainingQuantity,
 		remainingCost,
 		shortfall,
+	};
+}
+
+const segmentOf = ({ quantity, avgPrice, quantitySold, sellingPrice, dateSold, pnl }) => ({
+	quantity,
+	buyPrice: avgPrice,
+	quantitySold,
+	sellingPrice,
+	dateSold,
+	pnl,
+});
+
+function lotOutput(lot) {
+	const segments = [...lot.closed.map(({ factor: _factor, ...segment }) => segment), segmentOf(lot)];
+	if (!lot.closed.length) {
+		const { id, quantitySold, sellingPrice, dateSold, pnl, splitFactor } = lot;
+		return { id, quantitySold, sellingPrice, dateSold, pnl, splitFactor, segments };
+	}
+
+	// Earlier segments' sales restated in the lot's current units. Sale value and
+	// P&L do not depend on units, so they add up directly.
+	let quantitySold = lot.quantitySold;
+	let saleValue = lot.quantitySold * lot.sellingPrice;
+	let pnl = lot.pnl;
+	for (const segment of lot.closed) {
+		quantitySold += segment.quantitySold * (lot.splitFactor / segment.factor);
+		saleValue += segment.quantitySold * segment.sellingPrice;
+		pnl += segment.pnl;
+	}
+	return {
+		id: lot.id,
+		quantitySold,
+		sellingPrice: quantitySold > 0 ? saleValue / quantitySold : 0,
+		dateSold: lot.lastDateSold,
+		pnl: round2(pnl),
+		splitFactor: lot.splitFactor,
+		segments,
 	};
 }
 
