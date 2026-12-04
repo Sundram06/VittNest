@@ -279,10 +279,12 @@ VITE_API_URL=http://localhost:3000
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every pull request and on pushes to master. Two jobs, both must pass:
+`.github/workflows/ci.yml` runs on every pull request, on pushes to master, and by hand from the Actions tab. A new push to a pull request cancels its older run; runs on master are never cancelled. Two jobs, both must pass:
 
-- **Backend:** `npm ci`, `npm test`. The tests start an in-memory MongoDB replica set, so no database or env file is needed. The MongoDB binary is cached between runs and downloaded in its own step before the tests: the test files run in parallel, and on a cold cache they raced on the download's lock file.
+- **Backend:** `npm ci`, `npm test`. The tests start an in-memory MongoDB replica set, so no database or env file is needed. The MongoDB binary is cached between runs, keyed on the `mongodb-memory-server-core` version, and downloaded in its own step before the tests: the test files run in parallel, and on a cold cache they raced on the download's lock file.
 - **Frontend:** `npm ci`, `npm run lint`, `npm test`, `npm run build`.
+
+`.github/dependabot.yml` opens one pull request a month when the actions used here have new versions; npm packages are not included.
 
 Run the same commands locally before pushing. Use `npm run lint`, not `npx eslint src`: on ESLint 8 a bare directory lints only `.js` files and silently skips every `.jsx`.
 
