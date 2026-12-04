@@ -3,7 +3,7 @@ import { Box, Button, TextField, Alert } from "@mui/material";
 import { Link, useNavigate } from "react-router-dom";
 import PasswordOutlinedIcon from "@mui/icons-material/PasswordOutlined";
 import AuthShell from "../component/AuthShell";
-import { API_URL } from "../util/api/config.mjs";
+import { resetPassword } from "../util/api/auth.mjs";
 
 export default function ResetPasswordPage() {
 	const [email, setEmail] = useState("");
@@ -11,6 +11,7 @@ export default function ResetPasswordPage() {
 	const [newPassword, setNewPassword] = useState("");
 	const [success, setSuccess] = useState(false);
 	const [error, setError] = useState("");
+	const [saving, setSaving] = useState(false);
 	const navigate = useNavigate();
 
 	useEffect(() => {
@@ -26,21 +27,15 @@ export default function ResetPasswordPage() {
 	const handleSubmit = async (e) => {
 		e.preventDefault();
 		setError("");
+		setSaving(true);
 		try {
-			const res = await fetch(`${API_URL}/api/reset-password`, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ email, token, newPassword }),
-			});
-			const data = await res.json();
-			if (!res.ok) {
-				setError(data.message || "Failed to reset password. The link may have expired.");
-				return;
-			}
+			await resetPassword({ email, token, newPassword });
 			setSuccess(true);
 			setTimeout(() => navigate("/login"), 3000);
-		} catch {
-			setError("Failed to reset password. Please try again later.");
+		} catch (err) {
+			setError(err.status ? err.message : "Failed to reset password. Please try again later.");
+		} finally {
+			setSaving(false);
 		}
 	};
 
@@ -77,8 +72,8 @@ export default function ResetPasswordPage() {
 							{error}
 						</Alert>
 					)}
-					<Button type="submit" variant="contained" color="primary" fullWidth sx={{ mt: 3 }}>
-						Reset Password
+					<Button type="submit" variant="contained" color="primary" fullWidth sx={{ mt: 3 }} disabled={saving}>
+						{saving ? "Saving…" : "Reset Password"}
 					</Button>
 				</Box>
 			)}
