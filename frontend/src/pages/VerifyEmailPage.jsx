@@ -1,9 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Box, Button, Typography, Alert, CircularProgress } from "@mui/material";
 import { Link, useNavigate } from "react-router-dom";
 import MarkEmailReadOutlinedIcon from "@mui/icons-material/MarkEmailReadOutlined";
 import AuthShell from "../component/AuthShell";
-import { API_URL } from "../util/api/config.mjs";
+import { resendVerification, verifyEmail } from "../util/api/auth.mjs";
 
 export default function VerifyEmailPage() {
 	const [status, setStatus] = useState("loading"); // loading | success | invalid | resend_form
@@ -12,6 +12,7 @@ export default function VerifyEmailPage() {
 	const [resendStatus, setResendStatus] = useState(""); // "" | sending | sent | error
 	const [resendError, setResendError] = useState("");
 	const navigate = useNavigate();
+	const verification = useRef(null);
 
 	useEffect(() => {
 		const params = new URLSearchParams(window.location.search);
@@ -31,48 +32,33 @@ export default function VerifyEmailPage() {
 			return;
 		}
 
-		fetch(`${API_URL}/api/verify-email`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ token, email }),
-		})
-			.then((res) => res.json().then((data) => ({ ok: res.ok, data })))
-			.then(({ ok, data }) => {
-				if (ok) {
-					setStatus("success");
-				} else if (data.code === "INVALID_TOKEN") {
+		// A link works once. StrictMode runs this effect twice, and a second
+		// request would be refused and overwrite the success, so every run waits
+		// on the same request. No cleanup flag: it would silence the only request.
+		verification.current ??= verifyEmail({ token, email });
+		verification.current.then(
+			() => setStatus("success"),
+			(err) => {
+				if (err.code === "INVALID_TOKEN") {
 					setResendEmail(email);
 					setStatus("expired");
-					setMessage(data.message || "This verification link has expired.");
+					setMessage(err.message || "This verification link has expired.");
 				} else {
 					setStatus("invalid");
-					setMessage(data.message || "Verification failed.");
+					setMessage(err.status ? err.message : "Something went wrong. Please try again.");
 				}
-			})
-			.catch(() => {
-				setStatus("invalid");
-				setMessage("Something went wrong. Please try again.");
-			});
+			},
+		);
 	}, []);
 
 	const handleResend = async () => {
 		setResendStatus("sending");
 		setResendError("");
 		try {
-			const res = await fetch(`${API_URL}/api/resend-verification`, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ email: resendEmail }),
-			});
-			const data = await res.json();
-			if (!res.ok) {
-				setResendError(data.message || "Failed to resend. Please try again.");
-				setResendStatus("error");
-				return;
-			}
+			await resendVerification(resendEmail);
 			setResendStatus("sent");
-		} catch {
-			setResendError("Failed to resend. Please try again.");
+		} catch (err) {
+			setResendError(err.status ? err.message : "Failed to resend. Please try again.");
 			setResendStatus("error");
 		}
 	};
