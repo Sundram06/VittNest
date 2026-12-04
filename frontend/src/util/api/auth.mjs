@@ -17,6 +17,22 @@ export const exchangeGoogleCode = (code) =>
 		fallback: "Google sign-in failed",
 	});
 
+export const verifyEmail = ({ email, token }) =>
+	apiJson("/api/verify-email", {
+		method: "POST",
+		body: { email, token },
+		auth: false,
+		fallback: "Verification failed.",
+	});
+
+export const resendVerification = (email) =>
+	apiJson("/api/resend-verification", {
+		method: "POST",
+		body: { email },
+		auth: false,
+		fallback: "Failed to resend. Please try again.",
+	});
+
 export async function logoutUser() {
 	// Revokes the token on the server too, so a copy of it stops working. Signing
 	// out locally must not depend on that request succeeding.
