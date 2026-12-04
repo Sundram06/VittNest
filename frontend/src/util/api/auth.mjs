@@ -30,3 +30,6 @@ export async function logoutUser() {
 	localStorage.removeItem("token");
 	clearTokenExpiryTimer();
 }
+
+/** The signed-in user for the stored token. */
+export const fetchMe = () => apiJson("/api/me", { fallback: "Unable to load your account" });
