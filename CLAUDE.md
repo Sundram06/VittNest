@@ -170,7 +170,7 @@ Adding a lot to an existing stock (`history.service.createHistory`, or `stock.se
 **State**: Redux holds only auth (`auth-slice`). React Query (`@tanstack/react-query`) holds all server data (stocks, history, price history).
 
 **Custom hooks**:
-- `useHydrateAuth`: On mount, reads localStorage token → `GET /api/me` → dispatches `login`. Sets `isAuthLoading` false when done. Run in `App.jsx`.
+- `useHydrateAuth`: On mount, reads localStorage token → `GET /api/me` → dispatches `login`. Sets `isAuthLoading` false when done. A 401, 403 or 404 ends the session; a server or network error keeps the token. Run in `Root.jsx`.
 - `useCompleteSignIn`: the one place password and Google sign-in finish: stores the token, dispatches `login`, starts loading the dashboard (`util/preloadDashboard.mjs`: its code chunk plus the stocks and history queries) and navigates to `/dashboard`.
 - `usePortfolioData({ activeTab, search })`: Fetches stocks + history via React Query (query definitions shared in `util/api/portfolioQueries.mjs`, also used by `PortfolioSummary` and the sign-in prefetch), computes `historyByStockId`, `activeStockMetrics`, `filteredStocks` with `useMemo`.
 - `usePortfolioActions({ setAddOpen, setDeleteModalOpen })`: All mutations (create stock, add to position, sell, delete). Calls `queryClient.invalidateQueries` on success to trigger refetch.
@@ -206,7 +206,7 @@ Adding a lot to an existing stock (`history.service.createHistory`, or `stock.se
 - **Comments.** Comment only what is genuinely hard to follow: a non-obvious rule, a constraint that is not visible in the code, a reason a safe-looking change would break something. Readers are coders, so ordinary code needs no narration. No em dashes, no notes left over from writing the code, no references to past discussions or reviews.
 - **Commits and pull requests.** Commit or push only when the owner says so for that change; they review every diff first. Never push to master (protected: PR plus both CI checks). No Claude or AI attribution lines (`Co-Authored-By`, "Generated with") in commits or PR descriptions. The commit body leads with why the change could not wait, then lists what to rework later. Author email is `sundramgupta9@gmail.com`; set it with `git config --local user.email` in a new clone, never globally. Never put real portfolio figures in commits, fixtures or test data.
 - **Server data lives in React Query. Redux holds only auth.** Mutations invalidate `["stocks"]` and `["history"]`. Do not keep a second copy of server data in Redux.
-- **Every backend call goes through `util/api/request.mjs`.** `apiFetch` returns the Response, `apiJson` returns parsed JSON. Both attach the token, encode the body, and throw an Error carrying the server's `message` and `code`. Components should not call `fetch`. Not yet migrated: the verify, forgot-password and reset-password pages, and `useHydrateAuth`.
+- **Every backend call goes through `util/api/request.mjs`.** `apiFetch` returns the Response, `apiJson` returns parsed JSON. Both attach the token, encode the body, and throw an Error carrying the server's `message` and `code`. Components should not call `fetch`. Pages reached before sign-in (register, login, verify email, forgot and reset password) pass `auth: false`, so a stale stored token is neither sent nor cleared.
 - **Live prices come from context.** `MarketDataProvider` owns the single WebSocket; components call `useMarketPrices()`. Outside the provider it returns an empty map instead of throwing.
 - **Tests.** `src/test/render.jsx` renders a component with store, query client, theme and router. Scope queries with `within(...)`: a symbol appears in both the summary cards and the table.
 - **Not settled yet:** PropTypes are declared in 8 components and disabled in 12; hooks are split between `.js` and `.jsx`; `component/` is singular while `pages/` is plural.
@@ -288,7 +288,7 @@ Run the same commands locally before pushing. Use `npm run lint`, not `npx eslin
 
 ## Testing
 
-Frontend tests live in `frontend/src/test/` (Vitest, jsdom, Testing Library): `dashboard`, `portfolioSummary`, `portfolioMetrics`, `authFlows` (login, Google code exchange, logout), `lazyWithReload`.
+Frontend tests live in `frontend/src/test/` (Vitest, jsdom, Testing Library): `dashboard`, `portfolioSummary`, `portfolioMetrics`, `authFlows` (login, Google code exchange, logout), `hydrateAuth` (restoring a session on load), `verifyEmail` (one request per link under StrictMode, resend), `passwordPages` (forgot and reset password send once, server messages), `lazyWithReload`.
 
 Backend tests live in `backend/tests/` (`unit/`, `integration/`). Run with Vitest in Node environment.
 
