@@ -8,6 +8,22 @@ export const addUser = (registerData) =>
 export const loginUser = (loginData) =>
 	apiJson("/login", { method: "POST", body: loginData, auth: false, fallback: "Unable to login" });
 
+export const requestPasswordReset = (email) =>
+	apiJson("/api/forgot-password", {
+		method: "POST",
+		body: { email },
+		auth: false,
+		fallback: "Failed to send reset email. Please try again later.",
+	});
+
+export const resetPassword = ({ email, token, newPassword }) =>
+	apiJson("/api/reset-password", {
+		method: "POST",
+		body: { email, token, newPassword },
+		auth: false,
+		fallback: "Failed to reset password. The link may have expired.",
+	});
+
 /** Trades the one-time code from the Google redirect for `{ user, token }`. */
 export const exchangeGoogleCode = (code) =>
 	apiJson("/api/auth/google/exchange", {

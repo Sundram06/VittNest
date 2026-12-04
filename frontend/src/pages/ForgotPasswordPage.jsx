@@ -3,12 +3,13 @@ import { Box, Button, TextField, Alert } from "@mui/material";
 import { Link } from "react-router-dom";
 import LockResetOutlinedIcon from "@mui/icons-material/LockResetOutlined";
 import AuthShell from "../component/AuthShell";
-import { API_URL } from "../util/api/config.mjs";
+import { requestPasswordReset } from "../util/api/auth.mjs";
 
 export default function ForgotPasswordPage() {
 	const [email, setEmail] = useState("");
 	const [submitted, setSubmitted] = useState(false);
 	const [error, setError] = useState("");
+	const [sending, setSending] = useState(false);
 
 	useEffect(() => {
 		// If email is passed as a query param, prefill it
@@ -25,20 +26,14 @@ export default function ForgotPasswordPage() {
 			setError("Please enter your email address.");
 			return;
 		}
+		setSending(true);
 		try {
-			const res = await fetch(`${API_URL}/api/forgot-password`, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ email }),
-			});
-			const data = await res.json();
-			if (!res.ok) {
-				setError(data.message || "Failed to send reset email. Please try again later.");
-				return;
-			}
+			await requestPasswordReset(email);
 			setSubmitted(true);
-		} catch {
-			setError("Failed to send reset email. Please try again later.");
+		} catch (err) {
+			setError(err.status ? err.message : "Failed to send reset email. Please try again later.");
+		} finally {
+			setSending(false);
 		}
 	};
 
@@ -66,8 +61,8 @@ export default function ForgotPasswordPage() {
 							{error}
 						</Alert>
 					)}
-					<Button type="submit" variant="contained" color="primary" fullWidth sx={{ mt: 3 }}>
-						Send Reset Link
+					<Button type="submit" variant="contained" color="primary" fullWidth sx={{ mt: 3 }} disabled={sending}>
+						{sending ? "Sending…" : "Send Reset Link"}
 					</Button>
 				</Box>
 			)}
