@@ -61,8 +61,8 @@ const modeTokens = {
     muted: '#111111',
     ring: '#0fb3af',
     destructive: '#ef4444',
-    popover: '#1a1f2e',
-    popoverForeground: '#E0E6EB',
+    popover: '#1a1a1a',
+    popoverForeground: '#EDEDED',
     gain: '#22c55e',
     loss: '#ef4444',
     chart: {
@@ -235,6 +235,7 @@ export const createAppTheme = (mode = 'light') => {
             marginTop: '8px',
             backgroundColor: tokens.popover,
             color: tokens.popoverForeground,
+            border: `1px solid ${tokens.border}`,
           },
         },
       },
