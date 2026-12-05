@@ -5,12 +5,18 @@ import { resolveAuthToken } from "../services/auth-token.service.mjs";
 import { listHeldSymbols } from "../services/stock.service.mjs";
 import { portfolioEvents } from "../services/portfolio-events.mjs";
 import { logInfo, logError } from "../utils/logger.mjs";
+import { clientIp } from "../utils/client-ip.mjs";
 
 // The only client message is { type: "auth", token }; anything larger is refused
 // by ws before it is read, so an anonymous socket cannot make the server buffer it.
 const MAX_MESSAGE_BYTES = 4 * 1024;
 const AUTH_TIMEOUT_MS = 5000;
 const UNAUTHORIZED = 4001;
+// Sockets are opened before login is checked, so each address gets a cap.
+// Generous enough for a shared office or college network.
+const MAX_SOCKETS_PER_IP = 20;
+const TRY_AGAIN_LATER = 1013;
+const openSocketsByIp = new Map();
 
 let wss = null;
 let stopListening = () => {};
@@ -38,7 +44,8 @@ const authenticate = async (client, data, authTimeout) => {
 	client.authenticating = true;
 	try {
 		const msg = JSON.parse(data);
-		const userId = msg?.type === "auth" && typeof msg.token === "string" ? await resolveAuthToken(msg.token) : null;
+		const auth = msg?.type === "auth" && typeof msg.token === "string" ? await resolveAuthToken(msg.token) : null;
+		const userId = auth?.userId;
 		if (!userId) {
 			client.close(UNAUTHORIZED, "Unauthorized");
 			return;
@@ -59,7 +66,15 @@ const authenticate = async (client, data, authTimeout) => {
 export const initInternalWebSocket = (httpServer) => {
 	wss = new WebSocketServer({ server: httpServer, path: "/ws/market-data", maxPayload: MAX_MESSAGE_BYTES });
 
-	wss.on("connection", (client) => {
+	wss.on("connection", (client, req) => {
+		const ip = clientIp(req);
+		const open = openSocketsByIp.get(ip) ?? 0;
+		if (open >= MAX_SOCKETS_PER_IP) {
+			client.close(TRY_AGAIN_LATER, "Too many connections");
+			return;
+		}
+		openSocketsByIp.set(ip, open + 1);
+
 		client.authenticated = false;
 		client.symbols = new Set();
 
@@ -75,6 +90,9 @@ export const initInternalWebSocket = (httpServer) => {
 
 		client.on("close", () => {
 			clearTimeout(authTimeout);
+			const remaining = (openSocketsByIp.get(ip) ?? 1) - 1;
+			if (remaining > 0) openSocketsByIp.set(ip, remaining);
+			else openSocketsByIp.delete(ip);
 			logInfo("Frontend WS client disconnected", { clients: wss.clients.size });
 		});
 

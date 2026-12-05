@@ -45,6 +45,8 @@ const limits = {
 	emailPerIp: rateLimit({ windowMinutes: 60, limit: 10 }),
 	emailPerAccount: rateLimit({ windowMinutes: 60, limit: 3, by: "email" }),
 	tokenCheck: rateLimit({ windowMinutes: 15, limit: 30 }),
+	// The app renews at most every 5 minutes; this only stops a runaway loop.
+	renew: rateLimit({ windowMinutes: 15, limit: 30, by: "user" }),
 };
 
 router.post("/register", limits.register, validateRequest(registerSchema), asyncHandler(register));
@@ -56,7 +58,7 @@ router.post(
 	asyncHandler(login),
 );
 router.post("/logout", authenticateJWT, asyncHandler(logout));
-router.post("/api/auth/renew", authenticateJWT, asyncHandler(renewSession));
+router.post("/api/auth/renew", authenticateJWT, limits.renew, asyncHandler(renewSession));
 router.get("/api/me", authenticateJWT, asyncHandler(me));
 router.post(
 	"/api/forgot-password",

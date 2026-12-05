@@ -136,3 +136,29 @@ describe("which prices a user receives", () => {
 		await waitFor(() => symbolsReceived(c).includes("TCS"));
 	});
 });
+
+describe("connection cap", () => {
+	it("refuses a 21st open socket from one address until another closes", async () => {
+		for (const ws of sockets.splice(0)) ws.terminate();
+		await new Promise((r) => setTimeout(r, 200));
+
+		const open = [];
+		for (let i = 0; i < 20; i += 1) {
+			const client = connect();
+			await client.opened;
+			open.push(client);
+		}
+
+		const extra = connect();
+		expect(await extra.closed).toBe(1013);
+
+		open[0].ws.terminate();
+		await open[0].closed;
+		await new Promise((r) => setTimeout(r, 100));
+
+		const replacement = connect();
+		await replacement.opened;
+		await new Promise((r) => setTimeout(r, 100));
+		expect(replacement.closeCode).toBeNull();
+	});
+});
