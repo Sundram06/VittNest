@@ -57,6 +57,10 @@ const authSlice = createSlice({
 			state.sessionActive = action.payload?.sessionActive || "loggedout";
 			state.isAuthLoading = false; // <-- Ensure loading is false after logout
 		},
+		// A renewed token for the same signed-in user.
+		tokenRenewed: (state, action) => {
+			state.token = action.payload;
+		},
 		clearLogoutMessage: (state) => {
 			state.logoutMessage = null;
 		},
@@ -71,6 +75,7 @@ export const {
 	clearAuth,
 	login,
 	logout,
+	tokenRenewed,
 	clearLogoutMessage,
 	setAuthLoading,
 } = authSlice.actions;

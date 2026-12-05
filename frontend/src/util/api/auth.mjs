@@ -65,3 +65,7 @@ export async function logoutUser() {
 
 /** The signed-in user for the stored token. */
 export const fetchMe = () => apiJson("/api/me", { fallback: "Unable to load your account" });
+
+/** Swaps the current token for a fresh one in the same session. Fails once the session limit is reached. */
+export const renewSession = () =>
+	apiJson("/api/auth/renew", { method: "POST", fallback: "Unable to renew your session" });

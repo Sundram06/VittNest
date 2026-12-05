@@ -9,7 +9,7 @@ import {
 	signInWithLoginCode,
 	verifyEmail,
 } from "../services/auth.service.mjs";
-import { revokeAuthTokens } from "../services/auth-token.service.mjs";
+import { renewAuthToken, revokeAuthTokens } from "../services/auth-token.service.mjs";
 import { createLoginCode } from "../services/login-code.service.mjs";
 
 export const register = async (req, res) => {
@@ -32,6 +32,16 @@ export const login = async (req, res) => {
 
 // Ends every session of this user, not only the caller's: a token carries no
 // per-device id, so revocation works per account.
+// Called by the app while the user is active. The new token keeps the
+// session's start, so renewing never extends a session past its maximum.
+export const renewSession = async (req, res) => {
+	const token = await renewAuthToken(req.auth);
+	if (!token) {
+		return res.status(401).json({ message: "Your session has ended. Please sign in again.", code: "SESSION_LIMIT" });
+	}
+	return res.json({ token });
+};
+
 export const logout = async (req, res) => {
 	await revokeAuthTokens(req.userId);
 	return res.json({ message: "Logout successful" });

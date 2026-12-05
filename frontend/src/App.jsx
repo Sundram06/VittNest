@@ -12,6 +12,7 @@ import { useEffect, Suspense } from "react";
 import { lazyWithReload } from "./util/lazyWithReload.mjs";
 
 import { useDispatch, useSelector } from "react-redux";
+import useSessionRenewal from "./hooks/useSessionRenewal";
 import { login } from "./store/auth-slice";
 import { jwtDecode } from "jwt-decode";
 
@@ -59,6 +60,7 @@ function App() {
 	const dispatch = useDispatch();
 	const user = useSelector((state) => state.auth.user);
 	const token = useSelector((state) => state.auth.token);
+	useSessionRenewal();
 
 	useEffect(() => {
 		if (token && !user) {

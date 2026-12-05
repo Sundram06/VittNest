@@ -22,6 +22,7 @@ import {
 	logout,
 	me,
 	register,
+	renewSession,
 	resendVerificationHandler,
 	resetPasswordHandler,
 	verifyEmailHandler,
@@ -55,6 +56,7 @@ router.post(
 	asyncHandler(login),
 );
 router.post("/logout", authenticateJWT, asyncHandler(logout));
+router.post("/api/auth/renew", authenticateJWT, asyncHandler(renewSession));
 router.get("/api/me", authenticateJWT, asyncHandler(me));
 router.post(
 	"/api/forgot-password",
