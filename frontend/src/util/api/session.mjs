@@ -5,6 +5,23 @@ import store from "../../store/store.js";
 let tokenExpiryTimerId = null;
 let scheduledToken = null;
 
+// Must match the backend's SESSION_MAX_SECONDS.
+const SESSION_MAX_SECONDS = 12 * 60 * 60;
+
+const END_MESSAGES = {
+	invalid: "Invalid session. Please login again.",
+	idle: "You were signed out after an hour without activity. Please sign in again.",
+	limit: "Sessions last up to 12 hours. Please sign in again.",
+	expired: "Session expired. Please login again.",
+};
+
+/** Why a token's expiry ends the session: the 12-hour limit, or an hour without activity. */
+const expiryReason = (token) => {
+	const { exp, sst } = jwtDecode(token);
+	if (!sst) return "expired";
+	return exp >= sst + SESSION_MAX_SECONDS - 60 ? "limit" : "idle";
+};
+
 /**
  * Tears the session down: clears the stored token and puts Redux into the
  * expired state, which routes the user back to /login.
@@ -17,10 +34,7 @@ export const expireSession = (reason = "expired") => {
 	sessionStorage.setItem("sessionExpired", "1");
 	store.dispatch(
 		logout({
-			message:
-				reason === "invalid"
-					? "Invalid session. Please login again."
-					: "Session expired. Please login again.",
+			message: END_MESSAGES[reason] ?? END_MESSAGES.expired,
 			sessionActive: "expired",
 		}),
 	);
@@ -66,9 +80,10 @@ export const scheduleTokenExpiryTimer = (token) => {
 
 	clearTokenExpiryTimer();
 	scheduledToken = token;
+	const reason = expiryReason(token);
 	tokenExpiryTimerId = setTimeout(
 		() => {
-			expireSession();
+			expireSession(reason);
 			clearTokenExpiryTimer();
 		},
 		Math.max(0, timeUntillExpiry * 1000),

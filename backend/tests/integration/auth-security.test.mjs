@@ -19,6 +19,7 @@ const { createApp } = await import("../../src/app.mjs");
 const { User, LoginCode } = await import("../../src/models/index.mjs");
 const { createLoginCode } = await import("../../src/services/login-code.service.mjs");
 const { googleOAuthCallback } = await import("../../src/controllers/auth.controller.mjs");
+const { signAuthToken } = await import("../../src/utils/jwt.mjs");
 
 const PASSWORD = "correct-horse";
 let mongo;
@@ -227,5 +228,71 @@ describe("Google sign-in", () => {
 
 		expect((await request(app).post("/api/auth/google/exchange").send({ code })).status).toBe(400);
 		expect((await request(app).post("/api/auth/google/exchange").send({ code: "not-a-code" })).status).toBe(400);
+	});
+});
+
+describe("session lifetime", () => {
+	const HOUR = 60 * 60;
+	const now = () => Math.floor(Date.now() / 1000);
+	const renew = (token) => request(app).post("/api/auth/renew").set("Authorization", `Bearer ${token}`);
+
+	it("issues tokens that last one hour and record when the session started", async () => {
+		await createUser("fresh@example.com");
+		const { token } = (await login("fresh@example.com")).body;
+		const { exp, sst } = jwt.decode(token);
+
+		expect(exp - now()).toBeGreaterThan(HOUR - 60);
+		expect(exp - now()).toBeLessThanOrEqual(HOUR);
+		expect(Math.abs(sst - now())).toBeLessThan(60);
+	});
+
+	it("renews an active session without moving its start", async () => {
+		const user = await createUser("active@example.com");
+		const old = signAuthToken({ userId: user._id, sessionStart: now() - 3 * HOUR });
+
+		const res = await renew(old);
+
+		expect(res.status).toBe(200);
+		const next = jwt.decode(res.body.token);
+		expect(next.sst).toBe(now() - 3 * HOUR);
+		expect(next.exp - now()).toBeGreaterThan(HOUR - 60);
+		expect((await me(res.body.token)).status).toBe(200);
+	});
+
+	it("never issues a token that outlives 12 hours from sign-in", async () => {
+		const user = await createUser("late@example.com");
+		const sessionStart = now() - 11.5 * HOUR;
+
+		const { exp } = jwt.decode(signAuthToken({ userId: user._id, sessionStart }));
+
+		expect(exp).toBe(sessionStart + 12 * HOUR);
+	});
+
+	it("refuses to renew once the 12 hours are up", async () => {
+		const user = await createUser("limit@example.com");
+		const lastMinutes = signAuthToken({ userId: user._id, sessionStart: now() - 12 * HOUR + 30 });
+
+		const res = await renew(lastMinutes);
+
+		expect(res.status).toBe(401);
+		expect(res.body.code).toBe("SESSION_LIMIT");
+	});
+
+	it("does not renew a token that logout revoked", async () => {
+		await createUser("gone@example.com");
+		const { token } = (await login("gone@example.com")).body;
+		await request(app).post("/logout").set("Authorization", `Bearer ${token}`);
+
+		expect((await renew(token)).status).toBe(403);
+	});
+
+	it("treats a token from before session starts existed as starting at its issue time", async () => {
+		const user = await createUser("legacy-session@example.com");
+		const legacy = jwt.sign({ userId: String(user._id), ver: 0 }, "test-secret", { algorithm: "HS256", expiresIn: "1h" });
+
+		const res = await renew(legacy);
+
+		expect(res.status).toBe(200);
+		expect(jwt.decode(res.body.token).sst).toBe(jwt.decode(legacy).iat);
 	});
 });

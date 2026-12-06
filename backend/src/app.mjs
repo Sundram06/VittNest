@@ -15,6 +15,7 @@ import { errorHandler } from "./middlewares/error-handler.mjs";
 import { notFound } from "./middlewares/not-found.mjs";
 import { requestId } from "./middlewares/request-id.mjs";
 import { jsonBody } from "./middlewares/json-body.mjs";
+import { rateLimit } from "./middlewares/rate-limit.mjs";
 
 export const createApp = () => {
 	const app = express();
@@ -33,6 +34,9 @@ export const createApp = () => {
 			exposedHeaders: ["Content-Disposition"],
 		}),
 	);
+	// Flood guard for the whole instance, ahead of body parsing so a flood is
+	// turned away cheaply. Render's health check is never limited.
+	app.use(rateLimit({ windowMinutes: 1, limit: 300, skip: (req) => req.path === "/healthz" }));
 	app.use(jsonBody);
 
 	configureGooglePassport(passport);

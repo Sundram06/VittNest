@@ -8,9 +8,10 @@ export const authenticateJWT = async (req, res, next) => {
 	}
 
 	try {
-		const userId = await resolveAuthToken(authHeader.slice("Bearer ".length));
-		if (!userId) return res.sendStatus(403);
-		req.userId = userId;
+		const auth = await resolveAuthToken(authHeader.slice("Bearer ".length));
+		if (!auth) return res.sendStatus(403);
+		req.userId = auth.userId;
+		req.auth = auth;
 		return next();
 	} catch (err) {
 		return next(err);

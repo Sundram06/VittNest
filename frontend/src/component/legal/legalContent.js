@@ -3,7 +3,7 @@
 
 export const PRIVACY = {
 	title: "Privacy",
-	updated: "14 November 2026",
+	updated: "5 December 2026",
 	intro:
 		"VittNest is a portfolio tracker. This page explains what it stores about you, why, and who else is involved. If anything here is unclear, write to us through the contact page.",
 	sections: [
@@ -32,7 +32,7 @@ export const PRIVACY = {
 		{
 			heading: "Your browser",
 			items: [
-				"Your sign-in token and your light or dark theme choice are kept in your browser's local storage. The token expires after 10 hours.",
+				"Your sign-in token and your light or dark theme choice are kept in your browser's local storage. The token stops working after an hour without activity, and every session ends 12 hours after you sign in.",
 				"Signing in with Google sets one short-lived cookie that checks the sign-in started in your browser. It is removed when sign-in completes.",
 			],
 		},
