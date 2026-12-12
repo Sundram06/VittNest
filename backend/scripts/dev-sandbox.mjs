@@ -3,7 +3,7 @@
 import mongoose from "mongoose";
 import { MongoMemoryReplSet } from "mongodb-memory-server-core";
 
-const COLLECTIONS = ["users", "stocks", "histories", "sellevents"];
+const COLLECTIONS = ["users", "stocks", "histories", "sellevents", "corporateactions", "importbatches"];
 const realUri = process.env.DB_URI;
 if (!realUri) {
 	console.error("DB_URI is not set; nothing to copy.");
