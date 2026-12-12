@@ -23,10 +23,10 @@ export async function downloadExport(kind) {
 	return fileName;
 }
 
-export const previewImport = ({ fileName, content }) =>
+export const previewImport = ({ files }) =>
 	apiJson("/api/import/preview", {
 		method: "POST",
-		body: { fileName, content },
+		body: { files },
 		fallback: "Couldn't read this file.",
 	});
 

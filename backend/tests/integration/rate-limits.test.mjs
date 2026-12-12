@@ -36,8 +36,8 @@ async function statuses(count, user, send) {
 
 const search = (user) => request(app).get("/api/instruments/search?q=infy").set("x-test-user", user);
 const history = (user) => request(app).get("/api/market/history/INFY").set("x-test-user", user);
-const preview = (user) => request(app).post("/api/import/preview").set("x-test-user", user).send({ content: "x" });
-const commit = (user) => request(app).post("/api/import/commit").set("x-test-user", user).send({ content: "x" });
+const preview = (user) => request(app).post("/api/import/preview").set("x-test-user", user).send({ files: [{ content: "x" }] });
+const commit = (user) => request(app).post("/api/import/commit").set("x-test-user", user).send({ files: [{ content: "x" }] });
 const renew = (user) => request(app).post("/api/auth/renew").set("x-test-user", user);
 
 describe("per-user rate limits", () => {

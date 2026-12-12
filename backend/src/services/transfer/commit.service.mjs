@@ -4,7 +4,7 @@ import { History, ImportBatch, SellEvent, Stock } from "../../models/index.mjs";
 import { persistReplay, withTransaction } from "../ledger.service.mjs";
 import { subscriptionService } from "../subscription.service.mjs";
 import { portfolioEvents } from "../portfolio-events.mjs";
-import { planImport } from "./plan.service.mjs";
+import { describeFiles, planImport } from "./plan.service.mjs";
 import { fingerprint, snapshot } from "./state.mjs";
 import { describeBatch } from "./batches.service.mjs";
 
@@ -34,7 +34,7 @@ async function applyCorrections(updates = [], { importBatchId, session }) {
 	}
 }
 
-export async function commitImport(userId, { fileName, content, choices = {}, replaceAll = false, confirmReplaceAll }) {
+export async function commitImport(userId, { files, choices = {}, replaceAll = false, confirmReplaceAll }) {
 	if (replaceAll && confirmReplaceAll !== "REPLACE") {
 		throw new AppError("Type REPLACE to confirm replacing your whole portfolio.", 400);
 	}
@@ -46,7 +46,7 @@ export async function commitImport(userId, { fileName, content, choices = {}, re
 	try {
 		batch = await withTransaction(async (session) => {
 			createdSymbols.length = 0;
-			const plan = await planImport(userId, content, { session, importBatchId });
+			const plan = await planImport(userId, files, { session, importBatchId });
 			const entries = [];
 
 			for (const s of plan.stocks) {
@@ -125,7 +125,7 @@ export async function commitImport(userId, { fileName, content, choices = {}, re
 				_id: importBatchId,
 				userId,
 				source: plan.source,
-				fileName: fileName ?? "",
+				fileName: describeFiles(files),
 				fileHash: plan.fileHash,
 				replaceAll,
 				entries,

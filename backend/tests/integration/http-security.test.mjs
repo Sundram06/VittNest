@@ -26,7 +26,7 @@ describe("request body limits", () => {
 	});
 
 	it("checks authentication before reading a large import body", async () => {
-		const res = await request(app).post("/api/import/preview").send({ content: "x".repeat(2 * 1024 * 1024) });
+		const res = await request(app).post("/api/import/preview").send({ files: [{ content: "x".repeat(2 * 1024 * 1024) }] });
 		expect(res.status).toBe(401);
 	});
 });

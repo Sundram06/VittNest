@@ -90,6 +90,8 @@ export function priceDayChange(live) {
 // Best and worst are by percentage. `hasLiveData` stays false until a price arrives.
 export function portfolioTotals({ stocks = [], activeStockMetrics = {}, ltpMap = {} } = {}) {
 	let totalInvested = 0;
+	// Only stocks with a live price, so P&L never counts an unpriced stock's cost as a loss.
+	let pricedInvested = 0;
 	let currentValue = 0;
 	let dayChange = 0;
 	let hasLiveData = false;
@@ -111,6 +113,7 @@ export function portfolioTotals({ stocks = [], activeStockMetrics = {}, ltpMap =
 		if (per.currentValue === null) continue;
 
 		hasLiveData = true;
+		pricedInvested += per.totalInvested;
 		currentValue += per.currentValue;
 		dayChange += per.dayChange ?? 0;
 
@@ -120,13 +123,13 @@ export function portfolioTotals({ stocks = [], activeStockMetrics = {}, ltpMap =
 		if (!worst || per.pnlPct < worst.pct) worst = entry;
 	}
 
-	const unrealizedPnl = hasLiveData ? round2(currentValue - totalInvested) : null;
+	const unrealizedPnl = hasLiveData ? round2(currentValue - pricedInvested) : null;
 
 	return {
 		totalInvested: round2(totalInvested),
 		currentValue: hasLiveData ? round2(currentValue) : null,
 		unrealizedPnl,
-		unrealizedPct: hasLiveData && totalInvested > 0 ? (unrealizedPnl / totalInvested) * 100 : null,
+		unrealizedPct: hasLiveData && pricedInvested > 0 ? ((currentValue - pricedInvested) / pricedInvested) * 100 : null,
 		dayChange: hasLiveData ? round2(dayChange) : null,
 		best,
 		worst,
