@@ -183,6 +183,8 @@ Adding a lot to an existing stock (`history.service.createHistory`, or `stock.se
 
 **Loading states**: `FullPageLoader` (wordmark, spinner, message) covers sign-in and the auth check. While the first stocks and history load, `PortfolioSummary` shows skeleton cards and `PortfolioTable` shows `PortfolioSkeleton` (table columns from `stockTableColumns.js` on desktop, compact rows on mobile), never zero values. Both skeletons are `role="status"` regions named "Loading your …"; tests call `waitForPortfolio()` from `render.jsx` before reading data.
 
+**Splits** (`util/splits.mjs`): `historyQuery` passes every History row through `adjustLotForSplits`, so all screens see a split lot in today's units (`quantity × splitFactor` at `avgPrice / splitFactor`) with the typed values under `entered`. `["corporateActions"]` holds the user's splits; the history view shows a note for them and "Entered as" under each adjusted lot. Mutations and imports invalidate it with stocks and history.
+
 **Portfolio metrics** (`util/portfolioMetrics.mjs`):
 - `computeActiveStockMetrics(stocks, historyByStockId)`: per-stock `totalInvested` and `avgPrice` from active history rows
 - `computeDormantMetrics(historyRows)`: realized P&L, avg buy/sell price for fully exited positions

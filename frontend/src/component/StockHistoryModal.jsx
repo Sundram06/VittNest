@@ -1,6 +1,7 @@
 /* eslint-disable react/prop-types */
 import PropTypes from "prop-types";
 import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
 	Table,
 	TableBody,
@@ -23,6 +24,8 @@ import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import { dateFormatter } from "../util/util.mjs";
 import { useMarketPrices } from "../context/MarketDataContext";
 import { rupee as sharedRupee } from "../util/format.mjs";
+import { corporateActionsQuery } from "../util/api/portfolioQueries.mjs";
+import { describeAction } from "../util/splits.mjs";
 
 const fmtDate = (d) => {
 	if (!d) return "–";
@@ -250,6 +253,27 @@ function HistoryFooter({ totals, unrealizedPnL }) {
 	);
 }
 
+function EnteredAs({ lot, sx }) {
+	if (!lot.entered) return null;
+	return (
+		<Typography component="span" sx={{ display: "block", fontSize: "0.62rem", color: "text.disabled", ...sx }}>
+			Entered as {lot.entered.quantity} @ ₹{parseFloat(lot.entered.avgPrice).toFixed(2)}
+		</Typography>
+	);
+}
+
+function SplitNote({ actions, sx }) {
+	if (!actions.length) return null;
+	return (
+		<Box role="note" sx={{ px: 2, py: 0.75, bgcolor: "action.hover", flexShrink: 0, ...sx }}>
+			<Typography sx={{ fontSize: "0.7rem", color: "text.secondary", lineHeight: 1.45 }}>
+				Adjusted for {actions.map(describeAction).join(" and ")}. Earlier buys and sales are shown in
+				today&apos;s share count.
+			</Typography>
+		</Box>
+	);
+}
+
 function LotCard({ lot, index }) {
 	const theme = useTheme();
 	const green = theme.palette.success.main;
@@ -331,6 +355,8 @@ function LotCard({ lot, index }) {
 				</Box>
 			)}
 
+			<EnteredAs lot={lot} sx={{ mt: 0.3, pl: "18px" }} />
+			
 			{status === "PARTIAL" && (
 				<Typography sx={{ fontSize: "0.63rem", color: "text.disabled", mt: 0.3, pl: "18px" }}>
 					{unsoldQty} shares still held
@@ -431,6 +457,12 @@ const dateSx = {
 export default function StockHistoryModal({ open, onClose, stock, stockName, history }) {
 	const { ltpMap } = useMarketPrices();
 	const theme = useTheme();
+	const { data: allActions = [] } = useQuery({ ...corporateActionsQuery, enabled: open });
+	const stockId = stock?._id ?? history[0]?.stockId;
+	const actions = useMemo(
+		() => allActions.filter((a) => String(a.stockId) === String(stockId)),
+		[allActions, stockId],
+	);
 	const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
 	// Oldest first: the FIFO order.
@@ -498,7 +530,9 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 				</Box>
 
 				<Divider sx={{ flexShrink: 0 }} />
-
+				
+				<SplitNote actions={actions} />
+				
 				{hasSameDateLots && (
 					<Box sx={{ px: 2, py: 0.75, bgcolor: "action.hover", flexShrink: 0 }}>
 						<Typography sx={{ fontSize: "0.65rem", color: "text.secondary", lineHeight: 1.4 }}>
@@ -582,6 +616,8 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 					</IconButton>
 				</Box>
 
+				<SplitNote actions={actions} sx={{ px: 3, borderBottom: `1px solid ${theme.palette.divider}` }} />
+				
 				{hasSameDateLots && (
 					<Box
 						sx={{
@@ -657,7 +693,8 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 													<Typography component="span" sx={{ color: "text.disabled", fontSize: "inherit" }}>/{buyQty}</Typography>
 													</Typography>
 												: buyQty
-											}
+}
+<EnteredAs lot={row} />
 										</TableCell>
 
 										<TableCell sx={numSx}>

@@ -10,6 +10,7 @@ import {
 const refreshPortfolio = () => {
 	queryClient.invalidateQueries({ queryKey: ["stocks"] });
 	queryClient.invalidateQueries({ queryKey: ["history"] });
+	queryClient.invalidateQueries({ queryKey: ["corporateActions"] });
 };
 
 export default function usePortfolioActions({ setDeleteModalOpen }) {

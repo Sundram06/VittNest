@@ -22,7 +22,7 @@ export default function ImportUndoSnackbar({ result }) {
 	const undo = useMutation({
 		mutationFn: () => undoImport(result.batch.id),
 		onSuccess: () => {
-			["stocks", "history", "imports"].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
+			["stocks", "history", "corporateActions", "imports"].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
 			setOutcome({ severity: "success", message: "Import undone. Your portfolio is back to how it was." });
 		},
 		onError: (err) => setOutcome({ severity: "error", message: err.message }),
