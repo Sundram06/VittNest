@@ -66,4 +66,11 @@ describe("summary cards", () => {
 		const best = await cardFor("Best Performer");
 		expect(await within(best).findByTestId("TrendingUpIcon")).toBeInTheDocument();
 	});
+
+	it("shows the unrealized P&L as a percentage of what the priced holdings cost", async () => {
+		renderSummary(losing);
+
+		const pnl = await cardFor("Unrealized P&L");
+		expect(within(pnl).getByText("-3.71%")).toBeInTheDocument();
+	});
 });

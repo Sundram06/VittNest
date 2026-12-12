@@ -72,6 +72,7 @@ describe("portfolioTotals", () => {
 		});
 		expect(totals.best.name).toBe("INFY");
 		expect(totals.worst.name).toBe("ITC");
+		expect(totals.unrealizedPct).toBeCloseTo((500 / 35500) * 100, 6);
 	});
 
 	it("still reports what was invested when no prices have arrived", () => {
@@ -92,6 +93,10 @@ describe("portfolioTotals", () => {
 		});
 
 		expect(totals.currentValue).toBe(16000);
+		// ITC has no price yet: its cost stays in Total Invested but not in P&L.
+		expect(totals.totalInvested).toBe(35500);
+		expect(totals.unrealizedPnl).toBe(1000);
+		expect(totals.unrealizedPct).toBeCloseTo((1000 / 15000) * 100, 6);
 		expect(totals.best.name).toBe("INFY");
 		expect(totals.worst.name).toBe("INFY");
 	});

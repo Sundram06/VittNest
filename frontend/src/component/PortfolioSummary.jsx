@@ -68,11 +68,11 @@ function CardLabel({ children }) {
 	);
 }
 
-function ValueCard({ label, value, prefix, accent, isPnl }) {
+function ValueCard({ label, value, prefix, detail, accent, isPnl }) {
 	return (
 		<SummaryCard accentColor={accent}>
 			<CardLabel>{label}</CardLabel>
-			<Box sx={{ display: "flex", alignItems: "baseline", gap: "2px" }}>
+			<Box sx={{ display: "flex", alignItems: "baseline", flexWrap: "wrap", columnGap: "2px" }}>
 				{prefix && (
 					<Typography
 						sx={{
@@ -97,6 +97,19 @@ function ValueCard({ label, value, prefix, accent, isPnl }) {
 				>
 					{value}
 				</Typography>
+				{detail && (
+					<Typography
+						sx={{
+							ml: 0.75,
+							fontSize: { xs: "0.72rem", sm: "0.8rem" },
+							fontWeight: 600,
+							color: isPnl ? accent : "text.secondary",
+							fontVariantNumeric: "tabular-nums",
+						}}
+					>
+						{detail}
+					</Typography>
+				)}
 			</Box>
 		</SummaryCard>
 	);
@@ -210,6 +223,7 @@ export default function PortfolioSummary() {
 			<ValueCard
 				label="Unrealized P&L"
 				value={summary.unrealizedPnl !== null ? fmt(summary.unrealizedPnl) : "–"}
+				detail={fmtPct(summary.unrealizedPct)}
 				prefix={
 					summary.unrealizedPnl !== null
 						? summary.unrealizedPnl >= 0 ? "+" : "−"
