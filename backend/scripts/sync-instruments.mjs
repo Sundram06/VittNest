@@ -1,0 +1,54 @@
+// Matches every stock to Upstox's current NSE list: fills in NSE tokens,
+// replaces instrument keys whose ISIN changed, follows renames, and flags
+// likely splits. The server does the same at startup and daily; this shows
+// what it would change.
+//
+//   npm run sync:instruments              dry run
+//   npm run sync:instruments -- --apply   writes, after a JSON backup
+import fs from "node:fs";
+import path from "node:path";
+import mongoose from "mongoose";
+import { Stock } from "../src/models/index.mjs";
+import { refreshFromUpstox } from "../src/services/instrument-master.service.mjs";
+import { syncStocks } from "../src/services/instrument-sync.service.mjs";
+
+const APPLY = process.argv.includes("--apply");
+
+async function main() {
+	console.log(`Mode: ${APPLY ? "APPLY (writes)" : "dry run (read only)"}\n`);
+	if (!(await refreshFromUpstox())) {
+		console.log("Could not download Upstox's instrument list, so nothing was checked.");
+		return;
+	}
+	await mongoose.connect(process.env.DB_URI);
+
+	const preview = await syncStocks({ apply: false });
+	for (const { stock, set, rename } of preview.changes) {
+		const parts = [];
+		if (set.instrumentKey) parts.push(`key ${stock.instrumentKey ?? "none"} -> ${set.instrumentKey}`);
+		if (set.exchangeToken) parts.push(`token ${stock.exchangeToken ?? "none"} -> ${set.exchangeToken}`);
+		if (rename) parts.push(`renamed ${stock.stockName} -> ${rename}`);
+		if (set.isinChange) parts.push("flagged: likely split, user asked to confirm");
+		console.log(`  ${stock.stockName.padEnd(14)} ${parts.join("; ")}`);
+	}
+	for (const stock of preview.unmatched) console.log(`  ${stock.stockName.padEnd(14)} not in Upstox's list, left unchanged`);
+	console.log(`\n${preview.changes.length} to change, ${preview.unmatched.length} not found.`);
+
+	if (APPLY && preview.changes.length) {
+		const dir = path.resolve("backups");
+		fs.mkdirSync(dir, { recursive: true });
+		const file = path.join(dir, `instrument-sync-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
+		const ids = preview.changes.map((c) => c.stock._id);
+		fs.writeFileSync(file, JSON.stringify(await Stock.find({ _id: { $in: ids } }).lean(), null, 2));
+		console.log(`Backup written: ${file}`);
+		const { changes } = await syncStocks({ apply: true });
+		console.log(`Updated ${changes.length} stock(s).`);
+	}
+	await mongoose.disconnect();
+}
+
+main().catch(async (err) => {
+	console.error(err);
+	await mongoose.disconnect();
+	process.exit(1);
+});

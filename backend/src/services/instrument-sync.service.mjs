@@ -1,0 +1,112 @@
+import { CorporateAction, History, Stock } from "../models/index.mjs";
+import { companyCode, instrumentMaster, isinFromKey, isinSerial } from "./instrument-master.service.mjs";
+import { subscriptionService } from "./subscription.service.mjs";
+import { portfolioEvents } from "./portfolio-events.mjs";
+import { logError, logInfo } from "../utils/logger.mjs";
+
+// A newer ISIN of the same issuer and share type means the face value changed,
+// nearly always a split. Bonus issues keep the ISIN, so they are not seen here.
+export function isSplitLikeChange(fromIsin, toIsin) {
+	const from = companyCode(fromIsin);
+	return Boolean(from && from === companyCode(toIsin) && isinSerial(toIsin) > isinSerial(fromIsin));
+}
+
+/**
+ * What to change on one stock to match its current listing. Pure, so the
+ * script's dry run and the server's daily run decide the same way.
+ * `splitRecordedSinceFirstBuy` stops a flag for a split the user already entered.
+ */
+export function planStockSync(stock, listed, { splitRecordedSinceFirstBuy = false, now = new Date() } = {}) {
+	const set = {};
+	if (listed.exchange_token && stock.exchangeToken !== listed.exchange_token) set.exchangeToken = listed.exchange_token;
+	if (stock.instrumentKey !== listed.instrument_key) set.instrumentKey = listed.instrument_key;
+
+	const fromIsin = isinFromKey(stock.instrumentKey);
+	if (
+		stock.quantity > 0 &&
+		!stock.isinChange &&
+		!splitRecordedSinceFirstBuy &&
+		isSplitLikeChange(fromIsin, listed.isin)
+	) {
+		set.isinChange = { fromIsin, toIsin: listed.isin, detectedAt: now };
+	}
+
+	const rename = listed.trading_symbol && listed.trading_symbol !== stock.stockName ? listed.trading_symbol : null;
+	return { set, rename };
+}
+
+async function splitRecordedSinceFirstBuy(stock) {
+	const first = await History.findOne({ stockId: stock._id }).sort({ date: 1 }).select("date").lean();
+	if (!first) return false;
+	return Boolean(await CorporateAction.exists({ stockId: stock._id, exDate: { $gt: first.date } }));
+}
+
+// The rename is dropped, not the rest, when the user already has a stock under
+// the new name: the two would collide on the unique {userId, stockName} index.
+async function applyChange(stock, { set, rename }) {
+	const update = { $set: { ...set } };
+	if (rename) {
+		update.$set.stockName = rename;
+		update.$addToSet = { aliases: stock.stockName };
+	}
+	try {
+		await Stock.updateOne({ _id: stock._id, stockName: stock.stockName }, update);
+		return { renamed: Boolean(rename) };
+	} catch (err) {
+		if (err?.code !== 11000 || !rename) throw err;
+		logError("Instrument sync: rename skipped, the user already has a stock with that name", {
+			stockId: String(stock._id),
+			from: stock.stockName,
+			to: rename,
+		});
+		if (Object.keys(set).length) await Stock.updateOne({ _id: stock._id }, { $set: set });
+		return { renamed: false };
+	}
+}
+
+/**
+ * Brings every stock in line with Upstox's current list: fills in tokens,
+ * replaces keys whose ISIN changed, follows renames, and flags likely splits.
+ * Does nothing unless the live list is loaded, since the bundled one is stale.
+ */
+export async function syncStocks({ apply = true, now = new Date() } = {}) {
+	if (!instrumentMaster.isLive()) return { skipped: true, changes: [], unmatched: [] };
+
+	const stocks = await Stock.find({}).lean();
+	const changes = [];
+	const unmatched = [];
+	for (const stock of stocks) {
+		const listed = instrumentMaster.locate({
+			token: stock.exchangeToken,
+			key: stock.instrumentKey,
+			symbol: stock.stockName,
+		});
+		if (!listed) {
+			unmatched.push(stock);
+			continue;
+		}
+		const fromIsin = isinFromKey(stock.instrumentKey);
+		const recorded =
+			stock.quantity > 0 && isSplitLikeChange(fromIsin, listed.isin) ? await splitRecordedSinceFirstBuy(stock) : false;
+		const change = planStockSync(stock, listed, { splitRecordedSinceFirstBuy: recorded, now });
+		if (Object.keys(change.set).length || change.rename) changes.push({ stock, listed, ...change });
+	}
+
+	if (apply && changes.length) {
+		const users = new Set();
+		for (const c of changes) {
+			const { renamed } = await applyChange(c.stock, c);
+			c.renamed = renamed;
+			users.add(String(c.stock.userId));
+		}
+		await subscriptionService.resync();
+		for (const userId of users) portfolioEvents.holdingsChanged(userId);
+		logInfo("Instrument sync applied", {
+			stocks: changes.length,
+			flagged: changes.filter((c) => c.set.isinChange).length,
+			renamed: changes.filter((c) => c.renamed).length,
+		});
+	}
+
+	return { skipped: false, changes, unmatched };
+}

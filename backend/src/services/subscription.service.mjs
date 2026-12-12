@@ -39,6 +39,15 @@ export const subscriptionService = {
 		return [...activeInstrumentKeys];
 	},
 
+	// After stored keys change in bulk: subscribes whatever is new.
+	async resync() {
+		const before = new Set(activeInstrumentKeys);
+		const keys = await this.syncFromDB();
+		const added = keys.filter((k) => !before.has(k));
+		if (added.length) onChangeCallback?.(added);
+		return keys;
+	},
+
 	getActiveKeys() {
 		return [...activeInstrumentKeys];
 	},

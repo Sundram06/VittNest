@@ -95,8 +95,10 @@ export async function refreshFromUpstox() {
 	}
 }
 
-export function startDailyRefresh() {
-	setInterval(refreshFromUpstox, REFRESH_MS).unref();
+export function startDailyRefresh(onRefreshed) {
+	setInterval(async () => {
+		if ((await refreshFromUpstox()) && onRefreshed) await onRefreshed();
+	}, REFRESH_MS).unref();
 }
 
 // The current listing for a stock, by the most durable identity it has: its NSE

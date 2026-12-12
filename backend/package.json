@@ -13,7 +13,7 @@
 		"migrate:sell-events": "node --env-file=.env.development scripts/migrate-sell-events.mjs",
 		"smoke": "npm test",
 		"test": "vitest run",
-		"fix:instrument-keys": "node --env-file=.env.development scripts/fix-instrument-keys.mjs"
+		"sync:instruments": "node --env-file=.env.development scripts/sync-instruments.mjs"
 	},
 	"author": "",
 	"license": "ISC",
