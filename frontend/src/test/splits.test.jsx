@@ -90,6 +90,16 @@ describe("a stock with a split", () => {
 		expect(within(row).getByText("₹100")).toBeInTheDocument();
 	});
 
+	it("offers to record a split only when none is recorded", async () => {
+		fetchCorporateActions.mockResolvedValue([]);
+		renderWithProviders(<DashboardPage />, { preloadedState: signedIn() });
+		await waitForPortfolio();
+		const row = within(screen.getByRole("table")).getByText("SAMPLESPLIT").closest("tr");
+		within(row).getByRole("button", { name: "History" }).click();
+		expect(await screen.findByRole("button", { name: "Record a split or bonus" })).toBeInTheDocument();
+		expect(screen.queryByRole("button", { name: "Manage splits and bonuses" })).not.toBeInTheDocument();
+	});
+
 	it("notes the split in the history and shows what was entered", async () => {
 		renderWithProviders(<DashboardPage />, { preloadedState: signedIn() });
 		await waitForPortfolio();
@@ -101,6 +111,8 @@ describe("a stock with a split", () => {
 		expect(within(dialog).getByText("Entered as 10 @ ₹500.00")).toBeInTheDocument();
 		expect(within(dialog).getByText("20")).toBeInTheDocument();
 		expect(within(dialog).getByText("/50")).toBeInTheDocument();
+		expect(within(dialog).getByRole("button", { name: "Manage splits and bonuses" })).toBeInTheDocument();
+		expect(within(dialog).queryByRole("button", { name: "Record a split or bonus" })).not.toBeInTheDocument();
 	});
 });
 
@@ -119,7 +131,8 @@ describe("recording a split", () => {
 		await waitForPortfolio();
 		const row = within(screen.getByRole("table")).getByText("SAMPLESPLIT").closest("tr");
 		within(row).getByRole("button", { name: "History" }).click();
-		(await screen.findByRole("button", { name: "Splits and bonuses" })).click();
+		const opener = await screen.findByRole("button", { name: /^(Record a split or bonus|Manage splits and bonuses)$/ });
+		opener.click();
 		return screen.findByRole("dialog", { name: /Splits and bonuses/ });
 	}
 
@@ -128,12 +141,13 @@ describe("recording a split", () => {
 
 	it("saves a split with its ratio and ex-date", async () => {
 		const dialog = await openSplits();
-		const save = within(dialog).getByRole("button", { name: "Save" });
+		const save = within(dialog).getByRole("button", { name: "Save split" });
 		expect(save).toBeDisabled();
 
 		type(dialog, "New shares", "5");
 		type(dialog, "Ex-date", "2025-03-10");
-		expect(within(dialog).getByText(/Every share held before the ex-date becomes 5/)).toBeInTheDocument();
+		expect(within(dialog).getByText("1 share → 5 shares")).toBeInTheDocument();
+		expect(within(dialog).getByText(/For shares held before 10 Mar 2025/)).toBeInTheDocument();
 		save.click();
 
 		await waitFor(() =>
@@ -153,7 +167,8 @@ describe("recording a split", () => {
 		await within(dialog).findByLabelText("For every");
 		type(dialog, "For every", "1");
 		type(dialog, "Ex-date", "2025-03-10");
-		within(dialog).getByRole("button", { name: "Save" }).click();
+		expect(within(dialog).getByText("1 share → 2 shares")).toBeInTheDocument();
+		within(dialog).getByRole("button", { name: "Save bonus" }).click();
 
 		await waitFor(() =>
 			expect(recordCorporateAction).toHaveBeenCalledWith(expect.objectContaining({ type: "BONUS", ratioFrom: 1, ratioTo: 2 })),
@@ -166,7 +181,7 @@ describe("recording a split", () => {
 		type(dialog, "New shares", "1");
 		type(dialog, "Ex-date", "2025-03-10");
 		expect(within(dialog).getByText(/Consolidations are not supported/)).toBeInTheDocument();
-		expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
+		expect(within(dialog).getByRole("button", { name: "Save split" })).toBeDisabled();
 	});
 
 	it("shows the server's reason when a split is refused", async () => {
@@ -174,7 +189,7 @@ describe("recording a split", () => {
 		const dialog = await openSplits();
 		type(dialog, "New shares", "5");
 		type(dialog, "Ex-date", "2025-03-10");
-		within(dialog).getByRole("button", { name: "Save" }).click();
+		within(dialog).getByRole("button", { name: "Save split" }).click();
 		expect(await within(dialog).findByText(/fraction of a share/)).toBeInTheDocument();
 	});
 

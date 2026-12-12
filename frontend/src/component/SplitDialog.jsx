@@ -10,32 +10,105 @@ import {
 	DialogContent,
 	DialogTitle,
 	IconButton,
-	List,
-	ListItem,
-	ListItemText,
 	TextField,
 	ToggleButton,
 	ToggleButtonGroup,
 	Typography,
+	useTheme,
 } from "@mui/material";
+import { alpha } from "@mui/material/styles";
+import CloseIcon from "@mui/icons-material/Close";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { queryClient } from "../util/api/queryClient.mjs";
 import { deleteCorporateAction, recordCorporateAction } from "../util/api/corporateActions.mjs";
-import { describeAction, toStoredRatio } from "../util/splits.mjs";
+import { actionRatioLabel, describeAction, toStoredRatio } from "../util/splits.mjs";
 
 const refresh = () =>
 	["stocks", "history", "corporateActions"].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-const HELP = {
+const shortDate = (iso) =>
+	new Date(`${iso}T00:00:00.000Z`).toLocaleDateString("en-IN", {
+		day: "numeric",
+		month: "short",
+		year: "numeric",
+		timeZone: "UTC",
+	});
+
+const FIELDS = {
 	SPLIT: { first: "Old shares", second: "New shares", example: "A 1:5 split turns each share into 5." },
 	BONUS: { first: "Bonus shares", second: "For every", example: "A 1:1 bonus gives 1 free share for every share held." },
 };
 
 const blankForm = { type: "SPLIT", first: "1", second: "", exDate: "" };
 
+const sectionLabelSx = {
+	fontSize: "0.66rem",
+	fontWeight: 700,
+	letterSpacing: "0.08em",
+	textTransform: "uppercase",
+	color: "text.secondary",
+	mb: 1,
+};
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+function RecordedAction({ action, onRemove, disabled }) {
+	const theme = useTheme();
+	return (
+		<Box
+			sx={{
+				display: "flex",
+				alignItems: "center",
+				gap: 1.25,
+				pl: 1.5,
+				pr: 0.5,
+				py: 0.75,
+				border: `1px solid ${theme.palette.divider}`,
+				borderRadius: 1.5,
+			}}
+		>
+			<Box
+				sx={{
+					px: 0.75,
+					py: "2px",
+					borderRadius: 0.75,
+					bgcolor: alpha(theme.palette.primary.main, 0.12),
+					color: "primary.main",
+					fontSize: "0.6rem",
+					fontWeight: 700,
+					letterSpacing: "0.06em",
+				}}
+			>
+				{action.type}
+			</Box>
+			<Box sx={{ flex: 1, minWidth: 0 }}>
+				<Typography sx={{ fontSize: "0.85rem", fontWeight: 600 }}>{actionRatioLabel(action)}</Typography>
+				<Typography sx={{ fontSize: "0.7rem", color: "text.secondary" }}>
+					Ex-date {shortDate(new Date(action.exDate).toISOString().slice(0, 10))}
+				</Typography>
+			</Box>
+			<IconButton size="small" aria-label={`Remove ${describeAction(action)}`} onClick={onRemove} disabled={disabled}>
+				<DeleteOutlineIcon fontSize="small" />
+			</IconButton>
+		</Box>
+	);
+}
+
+RecordedAction.propTypes = {
+	action: PropTypes.shape({
+		type: PropTypes.string.isRequired,
+		exDate: PropTypes.string.isRequired,
+		ratioFrom: PropTypes.number.isRequired,
+		ratioTo: PropTypes.number.isRequired,
+	}).isRequired,
+	onRemove: PropTypes.func.isRequired,
+	disabled: PropTypes.bool,
+};
+
 export default function SplitDialog({ open, onClose, stockId, stockName, actions }) {
+	const theme = useTheme();
 	const [form, setForm] = useState(blankForm);
 	const [error, setError] = useState(null);
 
@@ -44,7 +117,8 @@ export default function SplitDialog({ open, onClose, stockId, stockName, actions
 	const ratioValid = Number.isInteger(first) && Number.isInteger(second) && first > 0 && second > 0;
 	const stored = ratioValid ? toStoredRatio(form.type, first, second) : null;
 	const increases = stored && stored.ratioTo > stored.ratioFrom;
-	const canSave = increases && form.exDate && form.exDate <= today();
+	const dateValid = form.exDate && form.exDate <= today();
+	const canSave = increases && dateValid;
 
 	const save = useMutation({
 		mutationFn: () => recordCorporateAction({ stockId, type: form.type, exDate: form.exDate, ...stored }),
@@ -72,41 +146,45 @@ export default function SplitDialog({ open, onClose, stockId, stockName, actions
 	};
 
 	const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }));
-	const help = HELP[form.type];
+	const fields = FIELDS[form.type];
+	const tint = alpha(theme.palette.primary.main, theme.palette.mode === "dark" ? 0.14 : 0.08);
 
 	return (
-		<Dialog open={open} onClose={close} fullWidth maxWidth="xs" aria-labelledby="split-dialog-title">
-			<DialogTitle id="split-dialog-title" sx={{ pb: 1 }}>
-				Splits and bonuses · {stockName}
+		<Dialog
+			open={open}
+			onClose={close}
+			fullWidth
+			maxWidth="xs"
+			aria-labelledby="split-dialog-title"
+			PaperProps={{ sx: { m: 2, width: "calc(100% - 32px)" } }}
+		>
+			<DialogTitle id="split-dialog-title" sx={{ pr: 6, pb: 1.5 }}>
+				<Typography component="span" sx={{ display: "block", ...sectionLabelSx, mb: 0.25 }}>
+					{stockName}
+				</Typography>
+				<Typography component="span" sx={{ display: "block", fontSize: "1.1rem", fontWeight: 700 }}>
+					Splits and bonuses
+				</Typography>
 			</DialogTitle>
-			<DialogContent>
+			<IconButton aria-label="Close" onClick={close} size="small" sx={{ position: "absolute", top: 14, right: 14 }}>
+				<CloseIcon fontSize="small" />
+			</IconButton>
+
+			<DialogContent sx={{ pt: 0.5 }}>
 				{actions.length > 0 && (
-					<List dense disablePadding aria-label="Recorded splits and bonuses" sx={{ mb: 2 }}>
-						{actions.map((a) => (
-							<ListItem
-								key={a._id}
-								disableGutters
-								secondaryAction={
-									<IconButton
-										edge="end"
-										aria-label={`Remove ${describeAction(a)}`}
-										onClick={() => remove.mutate(a._id)}
-										disabled={remove.isPending}
-									>
-										<DeleteOutlineIcon fontSize="small" />
-									</IconButton>
-								}
-							>
-								<ListItemText primary={describeAction(a)} />
-							</ListItem>
-						))}
-					</List>
+					<Box sx={{ mb: 2.5 }}>
+						<Typography sx={sectionLabelSx}>Recorded</Typography>
+						<Box role="list" aria-label="Recorded splits and bonuses" sx={{ display: "grid", gap: 1 }}>
+							{actions.map((a) => (
+								<Box role="listitem" key={a._id}>
+									<RecordedAction action={a} onRemove={() => remove.mutate(a._id)} disabled={remove.isPending} />
+								</Box>
+							))}
+						</Box>
+					</Box>
 				)}
 
-				<Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-					Buys and sales before the ex-date are adjusted to the new share count. Sales you already
-					made keep their profit or loss.
-				</Typography>
+				<Typography sx={sectionLabelSx}>{actions.length ? "Add another" : "Add a split or bonus"}</Typography>
 
 				<ToggleButtonGroup
 					exclusive
@@ -115,33 +193,42 @@ export default function SplitDialog({ open, onClose, stockId, stockName, actions
 					value={form.type}
 					onChange={(_e, type) => type && setForm((f) => ({ ...f, type }))}
 					aria-label="Type"
-					sx={{ mb: 2 }}
+					sx={{
+						mb: 2,
+						"& .MuiToggleButton-root": { py: 0.75, fontWeight: 600, textTransform: "none" },
+						"& .MuiToggleButton-root.Mui-selected, & .MuiToggleButton-root.Mui-selected:hover": {
+							bgcolor: tint,
+							color: "primary.main",
+						},
+					}}
 				>
 					<ToggleButton value="SPLIT">Split</ToggleButton>
 					<ToggleButton value="BONUS">Bonus</ToggleButton>
 				</ToggleButtonGroup>
 
-				<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+				<Box sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}>
 					<TextField
-						label={help.first}
+						label={fields.first}
 						value={form.first}
 						onChange={set("first")}
-						inputMode="numeric"
+						inputProps={{ inputMode: "numeric" }}
 						size="small"
 						fullWidth
 					/>
-					<Typography aria-hidden>:</Typography>
+					<Typography aria-hidden sx={{ pt: 1, color: "text.secondary", fontWeight: 600 }}>
+						:
+					</Typography>
 					<TextField
-						label={help.second}
+						label={fields.second}
 						value={form.second}
 						onChange={set("second")}
-						inputMode="numeric"
+						inputProps={{ inputMode: "numeric" }}
 						size="small"
 						fullWidth
 					/>
 				</Box>
-				<Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5, mb: 2 }}>
-					{help.example}
+				<Typography sx={{ display: "block", fontSize: "0.72rem", color: "text.secondary", mt: 0.75, mb: 2 }}>
+					{fields.example}
 				</Typography>
 
 				<TextField
@@ -153,14 +240,19 @@ export default function SplitDialog({ open, onClose, stockId, stockName, actions
 					fullWidth
 					InputLabelProps={{ shrink: true }}
 					inputProps={{ max: today() }}
-					helperText="Trades on this date are already in new shares."
+					helperText="Trades on this date already count as new shares."
 				/>
 
-				{stored && increases && (
-					<Typography variant="body2" sx={{ mt: 2 }}>
-						Every {stored.ratioFrom === 1 ? "share" : `${stored.ratioFrom} shares`} held before the
-						ex-date becomes {stored.ratioTo}.
-					</Typography>
+				{increases && (
+					<Box sx={{ mt: 2, px: 1.5, py: 1.25, borderRadius: 1.5, bgcolor: tint }}>
+						<Typography sx={{ fontSize: "0.95rem", fontWeight: 700, color: "primary.main" }}>
+							{plural(stored.ratioFrom, "share")} → {plural(stored.ratioTo, "share")}
+						</Typography>
+						<Typography sx={{ fontSize: "0.72rem", color: "text.secondary", mt: 0.25 }}>
+							For shares held before {dateValid ? shortDate(form.exDate) : "the ex-date"}. Sales you
+							already made keep their profit or loss.
+						</Typography>
+					</Box>
 				)}
 				{ratioValid && !increases && (
 					<Alert severity="warning" sx={{ mt: 2 }}>
@@ -173,10 +265,14 @@ export default function SplitDialog({ open, onClose, stockId, stockName, actions
 					</Alert>
 				)}
 			</DialogContent>
-			<DialogActions sx={{ px: 3, pb: 2 }}>
-				<Button onClick={close}>Close</Button>
-				<Button variant="contained" onClick={() => save.mutate()} disabled={!canSave || save.isPending}>
-					Save
+			<DialogActions sx={{ px: 3, pb: 2.5, pt: 1 }}>
+				<Button
+					variant="contained"
+					fullWidth
+					onClick={() => save.mutate()}
+					disabled={!canSave || save.isPending}
+				>
+					{save.isPending ? "Saving…" : `Save ${form.type === "BONUS" ? "bonus" : "split"}`}
 				</Button>
 			</DialogActions>
 		</Dialog>

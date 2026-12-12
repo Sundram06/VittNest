@@ -19,9 +19,11 @@ import {
 	Divider,
 	Button,
 } from "@mui/material";
+import { alpha } from "@mui/material/styles";
 import CloseIcon from "@mui/icons-material/Close";
 import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
 import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
+import CallSplitIcon from "@mui/icons-material/CallSplit";
 import { dateFormatter } from "../util/util.mjs";
 import { useMarketPrices } from "../context/MarketDataContext";
 import { rupee as sharedRupee } from "../util/format.mjs";
@@ -264,14 +266,63 @@ function EnteredAs({ lot, sx }) {
 	);
 }
 
-function SplitNote({ actions, sx }) {
+// The theme pads every button for primary actions; these sit inline with small text.
+const inlineButtonSx = {
+	minWidth: 0,
+	px: 1,
+	py: 0.25,
+	fontSize: "0.72rem",
+	lineHeight: 1.6,
+	flexShrink: 0,
+	borderRadius: 1,
+};
+
+function SplitBanner({ actions, onManage, sx }) {
+	const theme = useTheme();
 	if (!actions.length) return null;
 	return (
-		<Box role="note" sx={{ px: 2, py: 0.75, bgcolor: "action.hover", flexShrink: 0, ...sx }}>
-			<Typography sx={{ fontSize: "0.7rem", color: "text.secondary", lineHeight: 1.45 }}>
-				Adjusted for {actions.map(describeAction).join(" and ")}. Earlier buys and sales are shown in
-				today&apos;s share count.
+		<Box
+			role="note"
+			sx={{
+				display: "flex",
+				alignItems: "center",
+				gap: 1,
+				px: 2,
+				py: 0.75,
+				bgcolor: alpha(theme.palette.primary.main, theme.palette.mode === "dark" ? 0.12 : 0.07),
+				borderBottom: `1px solid ${theme.palette.divider}`,
+				flexShrink: 0,
+				...sx,
+			}}
+		>
+			<CallSplitIcon sx={{ fontSize: "1rem", color: "primary.main", flexShrink: 0 }} />
+			<Box sx={{ flex: 1, minWidth: 0 }}>
+				<Typography sx={{ fontSize: "0.72rem", fontWeight: 600, color: "text.primary", lineHeight: 1.4 }}>
+					Adjusted for {actions.map(describeAction).join(" and ")}
+				</Typography>
+				<Typography sx={{ fontSize: "0.66rem", color: "text.secondary", lineHeight: 1.4 }}>
+					Older lots are shown in today&apos;s share count.
+				</Typography>
+			</Box>
+			<Button size="small" onClick={onManage} aria-label="Manage splits and bonuses" sx={inlineButtonSx}>
+				Manage
+			</Button>
+		</Box>
+	);
+}
+
+// Shown only when nothing is recorded, after the lots: a split usually surfaces as a
+// quantity that does not match the broker, so the prompt sits where the user is looking.
+function SplitPrompt({ onRecord, sx }) {
+	return (
+		<Box sx={{ display: "flex", alignItems: "center", gap: 0.75, px: 2, py: 1.25, ...sx }}>
+			<CallSplitIcon sx={{ fontSize: "0.95rem", color: "text.disabled", flexShrink: 0 }} />
+			<Typography sx={{ fontSize: "0.7rem", color: "text.secondary", flex: 1, lineHeight: 1.4 }}>
+				Quantity not matching your broker after a split or bonus?
 			</Typography>
+			<Button size="small" onClick={onRecord} aria-label="Record a split or bonus" sx={inlineButtonSx}>
+				Record it
+			</Button>
 		</Box>
 	);
 }
@@ -337,13 +388,13 @@ function LotCard({ lot, index }) {
 			<Box sx={{ display: "flex", alignItems: "center", gap: 0.6 }}>
 				<ArrowDownwardIcon sx={{ fontSize: "0.65rem", color: "text.disabled", flexShrink: 0 }} />
 				<Typography sx={{ fontSize: "0.7rem", color: "text.secondary", flex: 1, lineHeight: 1.45 }}>
-					{fmtDate(lot.date)}&ensp;
-					{status === "PARTIAL" ? `${soldQty}/${buyQty}` : buyQty} qty @ ₹{parseFloat(lot.avgPrice || 0).toFixed(2)}
+					{fmtDate(lot.date)}&ensp;{buyQty} qty @ ₹{parseFloat(lot.avgPrice || 0).toFixed(2)}
 				</Typography>
 				<Typography sx={{ fontSize: "0.7rem", color: "text.secondary", fontVariantNumeric: "tabular-nums", flexShrink: 0 }}>
 					Cost {rupee(buyQty * (lot.avgPrice || 0))}
 				</Typography>
 			</Box>
+			<EnteredAs lot={lot} sx={{ pl: "18px" }} />
 
 			{soldQty > 0 && (
 				<Box sx={{ display: "flex", alignItems: "center", gap: 0.6, mt: 0.3 }}>
@@ -357,8 +408,6 @@ function LotCard({ lot, index }) {
 				</Box>
 			)}
 
-			<EnteredAs lot={lot} sx={{ mt: 0.3, pl: "18px" }} />
-			
 			{status === "PARTIAL" && (
 				<Typography sx={{ fontSize: "0.63rem", color: "text.disabled", mt: 0.3, pl: "18px" }}>
 					{unsoldQty} shares still held
@@ -467,17 +516,7 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 	);
 	const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 	const [splitsOpen, setSplitsOpen] = useState(false);
-	const splitsButton = (
-		<Button
-			size="small"
-			variant="outlined"
-			onClick={() => setSplitsOpen(true)}
-			aria-label="Splits and bonuses"
-			sx={{ whiteSpace: "nowrap", flexShrink: 0 }}
-		>
-			{isMobile ? "Splits" : "Splits and bonuses"}
-		</Button>
-	);
+	const openSplits = () => setSplitsOpen(true);
 	const splitDialog = (
 		<SplitDialog
 			open={splitsOpen}
@@ -487,7 +526,7 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 			actions={actions}
 		/>
 	);
-	
+
 	// Oldest first: the FIFO order.
 	const sortedHistory = useMemo(
 		() => history.slice().sort((a, b) => new Date(a.date) - new Date(b.date)),
@@ -547,18 +586,15 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 							NSE · {stockName}
 						</Typography>
 					</Box>
-					<Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-						{splitsButton}
-						<IconButton size="small" onClick={onClose} aria-label="Close" sx={{ mt: -0.25 }}>
-							<CloseIcon fontSize="small" />
-						</IconButton>
-					</Box>
+					<IconButton size="small" onClick={onClose} aria-label="Close" sx={{ mt: -0.25 }}>
+						<CloseIcon fontSize="small" />
+					</IconButton>
 				</Box>
 
 				<Divider sx={{ flexShrink: 0 }} />
-				
-				<SplitNote actions={actions} />
-				
+
+				<SplitBanner actions={actions} onManage={openSplits} />
+
 				{hasSameDateLots && (
 					<Box sx={{ px: 2, py: 0.75, bgcolor: "action.hover", flexShrink: 0 }}>
 						<Typography sx={{ fontSize: "0.65rem", color: "text.secondary", lineHeight: 1.4 }}>
@@ -580,11 +616,17 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 							</Box>
 						))
 					)}
+					{sortedHistory.length > 0 && actions.length === 0 && (
+						<>
+							<Divider />
+							<SplitPrompt onRecord={openSplits} />
+						</>
+					)}
 				</Box>
 
 				<MobileFooter totals={totals} unrealizedPnL={unrealizedPnL} />
-					{splitDialog}
-				</SwipeableDrawer>
+				{splitDialog}
+			</SwipeableDrawer>
 		);
 	}
 
@@ -638,16 +680,13 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 							NSE · {stockName} · Transaction History
 						</Typography>
 					</Box>
-					<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-						{splitsButton}
-						<IconButton onClick={onClose} aria-label="Close" size="small" sx={{ mt: -0.5 }}>
-							<CloseIcon />
-						</IconButton>
-					</Box>
+					<IconButton onClick={onClose} aria-label="Close" size="small" sx={{ mt: -0.5 }}>
+						<CloseIcon />
+					</IconButton>
 				</Box>
 
-				<SplitNote actions={actions} sx={{ px: 3, borderBottom: `1px solid ${theme.palette.divider}` }} />
-				
+				<SplitBanner actions={actions} onManage={openSplits} sx={{ px: 3 }} />
+
 				{hasSameDateLots && (
 					<Box
 						sx={{
@@ -721,10 +760,9 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 												? <Typography component="span" sx={{ fontSize: "0.82rem", fontVariantNumeric: "tabular-nums" }}>
 													<Typography component="span" sx={{ fontWeight: 700, color: "warning.main", fontSize: "inherit" }}>{soldQty}</Typography>
 													<Typography component="span" sx={{ color: "text.disabled", fontSize: "inherit" }}>/{buyQty}</Typography>
-													</Typography>
-												: buyQty
-}
-<EnteredAs lot={row} />
+												</Typography>
+												: buyQty}
+											<EnteredAs lot={row} />
 										</TableCell>
 
 										<TableCell sx={numSx}>
@@ -765,12 +803,15 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 							})}
 						</TableBody>
 					</Table>
+					{sortedHistory.length > 0 && actions.length === 0 && (
+						<SplitPrompt onRecord={openSplits} sx={{ px: 3, borderTop: `1px solid ${theme.palette.divider}` }} />
+					)}
 				</TableContainer>
 
 				<HistoryFooter totals={totals} unrealizedPnL={unrealizedPnL} />
-					{splitDialog}
-				</Box>
-				</Modal>
+				{splitDialog}
+			</Box>
+		</Modal>
 	);
 }
 
