@@ -17,17 +17,13 @@ export default function useHydrateAuth() {
 			fetchMe().then(
 				(me) => dispatch(login({ user: me, token })),
 				(err) => {
-					// The server rejected the token itself, or the account is
-					// gone. That is a real dead session, so end it.
 					if (err.status === 401 || err.status === 403 || err.status === 404) {
 						expireSession();
 						return;
 					}
 
-					// Anything else (5xx, proxy error, offline) is not proof the
-					// token is bad. Keep it and allow a retry rather than logging
-					// a valid user out. A token that was already expired locally
-					// has been cleared by the request helper before this runs.
+					// A 5xx, proxy error or being offline is no proof the token is bad,
+					// so keep it and allow a retry rather than logging a valid user out.
 					hasFetched.current = false;
 					dispatch(setAuthLoading(false));
 				},

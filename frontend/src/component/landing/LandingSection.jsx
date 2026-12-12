@@ -2,7 +2,6 @@ import PropTypes from "prop-types";
 import { Box } from "@mui/material";
 import useLandingTokens from "./useLandingTokens";
 
-/** Full-width band with the landing page's spacing; `alt` uses the contrasting background. */
 export default function LandingSection({ children, alt = false, labelledBy, maxWidth = "1200px" }) {
 	const { sectionAlt } = useLandingTokens();
 

@@ -19,8 +19,6 @@ import { useMarketPrices } from "../context/MarketDataContext";
 
 const pct = percent;
 
-// ─── Single stock row (Zerodha-style 3-line layout) ──────────────────────────
-
 function ActiveStockRow({ stock, activeStockMetrics, onTap }) {
 	const { ltpMap } = useMarketPrices();
 	const theme = useTheme();
@@ -54,17 +52,15 @@ function ActiveStockRow({ stock, activeStockMetrics, onTap }) {
 				transition: "background-color 0.1s",
 			}}
 		>
-			{/* Line 1: qty + avg  |  P&L % */}
 			<Box sx={{ display: "flex", justifyContent: "space-between", mb: 0.25 }}>
 				<Typography sx={{ fontSize: "0.72rem", color: "text.secondary" }}>
 					Qty. {stock.quantity}&nbsp;&nbsp;•&nbsp;&nbsp;Avg. {rupee(avgPrice)}
 				</Typography>
 				<Typography sx={{ fontSize: "0.72rem", fontWeight: 500, color: pnlColor }}>
-					{pct(pnlPct) ?? "—"}
+					{pct(pnlPct) ?? "–"}
 				</Typography>
 			</Box>
 
-			{/* Line 2: stock name  |  P&L absolute */}
 			<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 0.25 }}>
 				<Typography sx={{ fontSize: "0.98rem", fontWeight: 600, letterSpacing: "-0.01em" }}>
 					{stock.stockName}
@@ -74,13 +70,12 @@ function ActiveStockRow({ stock, activeStockMetrics, onTap }) {
 				</Typography>
 			</Box>
 
-			{/* Line 3: invested  |  LTP + day% */}
 			<Box sx={{ display: "flex", justifyContent: "space-between" }}>
 				<Typography sx={{ fontSize: "0.72rem", color: "text.secondary" }}>
 					Invested {rupee(totalInvested, { decimals: 0 })}
 				</Typography>
 				<Typography sx={{ fontSize: "0.72rem", color: "text.secondary" }}>
-					LTP {ltp !== null ? rupee(ltp) : "—"}
+					LTP {ltp !== null ? rupee(ltp) : "–"}
 					{dayChangePct !== null && (
 						<Box
 							component="span"
@@ -119,17 +114,15 @@ function DormantStockRow({ stock, historyByStockId, onTap }) {
 				transition: "background-color 0.1s",
 			}}
 		>
-			{/* Line 1: qty + avg buy  |  P&L % */}
 			<Box sx={{ display: "flex", justifyContent: "space-between", mb: 0.25 }}>
 				<Typography sx={{ fontSize: "0.72rem", color: "text.secondary" }}>
 					Qty. {d.totalSoldQty}&nbsp;&nbsp;•&nbsp;&nbsp;Avg. {rupee(d.avgBuyPrice)}
 				</Typography>
 				<Typography sx={{ fontSize: "0.72rem", fontWeight: 500, color: pnlColor }}>
-					{pct(pnlPct) ?? "—"}
+					{pct(pnlPct) ?? "–"}
 				</Typography>
 			</Box>
 
-			{/* Line 2: stock name  |  P&L absolute */}
 			<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 0.25 }}>
 				<Typography sx={{ fontSize: "0.98rem", fontWeight: 600, letterSpacing: "-0.01em" }}>
 					{stock.stockName}
@@ -139,7 +132,6 @@ function DormantStockRow({ stock, historyByStockId, onTap }) {
 				</Typography>
 			</Box>
 
-			{/* Line 3: invested  |  sold at */}
 			<Box sx={{ display: "flex", justifyContent: "space-between" }}>
 				<Typography sx={{ fontSize: "0.72rem", color: "text.secondary" }}>
 					Invested {rupee(d.totalSoldCost, { decimals: 0 })}
@@ -151,8 +143,6 @@ function DormantStockRow({ stock, historyByStockId, onTap }) {
 		</Box>
 	);
 }
-
-// ─── Bottom action sheet ──────────────────────────────────────────────────────
 
 function ActionSheet({
 	stock,
@@ -201,12 +191,10 @@ function ActionSheet({
 				},
 			}}
 		>
-			{/* Drag handle */}
 			<Box sx={{ display: "flex", justifyContent: "center", mb: 2 }}>
 				<Box sx={{ width: 36, height: 4, borderRadius: 2, bgcolor: "divider" }} />
 			</Box>
 
-			{/* Stock info */}
 			<Box sx={{ mb: 2 }}>
 				<Typography variant="h6" fontWeight={700} letterSpacing="-0.01em">
 					{stock?.stockName}
@@ -231,7 +219,6 @@ function ActionSheet({
 
 			<Divider sx={{ mb: 2 }} />
 
-			{/* Primary actions */}
 			<Box sx={{ display: "flex", gap: 1.5, mb: 1.5 }}>
 				<Button
 					fullWidth
@@ -259,7 +246,6 @@ function ActionSheet({
 				)}
 			</Box>
 
-			{/* Secondary actions */}
 			<Box sx={{ display: "flex", gap: 1.5, mb: 1.5 }}>
 				<Button
 					fullWidth
@@ -298,8 +284,6 @@ function ActionSheet({
 		</SwipeableDrawer>
 	);
 }
-
-// ─── Main list ────────────────────────────────────────────────────────────────
 
 function PortfolioMobileList({
 	stocks,

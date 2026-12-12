@@ -22,13 +22,7 @@ const expiryReason = (token) => {
 	return exp >= sst + SESSION_MAX_SECONDS - 60 ? "limit" : "idle";
 };
 
-/**
- * Tears the session down: clears the stored token and puts Redux into the
- * expired state, which routes the user back to /login.
- *
- * This is a deliberate side effect — only call it when the session is
- * genuinely over, never as part of a "do we have a token?" check.
- */
+// Only call when the session is really over, never as part of a "do we have a token?" check.
 export const expireSession = (reason = "expired") => {
 	localStorage.removeItem("token");
 	sessionStorage.setItem("sessionExpired", "1");
@@ -48,11 +42,7 @@ export const clearTokenExpiryTimer = () => {
 	scheduledToken = null;
 };
 
-/**
- * Pure predicate. Returns "missing" | "expired" | "invalid" | "valid".
- * Dispatches nothing and touches no storage, so it is safe to call on every
- * request. Callers decide whether a given status ends the session.
- */
+// No side effects, so it is safe on every request; callers decide which status ends the session.
 export const getTokenStatus = (token) => {
 	if (!token) return "missing";
 	try {
@@ -98,11 +88,8 @@ export const getValidTokenOrThrow = () => {
 
 	if (status === "valid") return token;
 
-	// A token that is present but expired or unparseable means the session is
-	// genuinely over, so tear it down. A *missing* token does not: this helper
-	// runs on every API call, and a request that races a sign-in or a storage
-	// read that comes back empty must not log the user out. Throw and let the
-	// caller surface the failure; the route guards handle the redirect.
+	// A missing token must not log the user out: a request can race a sign-in or
+	// an empty storage read. The route guards handle the redirect.
 	if (status !== "missing") expireSession(status);
 
 	throw new Error("Session expired. Please login again.");

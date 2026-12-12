@@ -13,12 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 
-  <!--
-    All fonts loaded asynchronously — nothing blocks the first paint.
-    Hero text renders instantly in Georgia (close serif match), swaps to Newsreader
-    once the font file lands. DM Sans + Manrope swap in for UI elements.
-    Slim ranges only: no loading 200–800 weight ranges we never use.
-  -->
+  <!-- Loaded as a preload so fonts never block first paint; only the weights in use are requested. -->
   <link
     rel="preload"
     as="style"

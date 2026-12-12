@@ -1,8 +1,3 @@
-/**
- * In-memory cache with a time-to-live per entry and a cap on entry count.
- * Past the cap, the least recently used entry is dropped, so memory stays
- * bounded however many distinct keys callers send.
- */
 export class TtlCache {
 	#entries = new Map();
 

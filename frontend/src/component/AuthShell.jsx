@@ -2,11 +2,7 @@ import { Avatar, Box, Container, Paper, Typography } from "@mui/material";
 import PropTypes from "prop-types";
 import PublicNav from "./PublicNav";
 
-/**
- * Shared frame for public auth pages: glass nav + centered card.
- * Login and Register render their own card because they carry extra chrome
- * (OAuth buttons, contextual links); the smaller flows use this shell.
- */
+// Login and Register render their own card (OAuth buttons, extra links); the smaller auth flows use this shell.
 export default function AuthShell({ icon, title, children, currentPage }) {
 	return (
 		<Box sx={{ minHeight: "100vh", bgcolor: "background.default" }}>

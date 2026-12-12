@@ -23,10 +23,6 @@ const nullLast = (val, dir) =>
 		? dir === "asc" ? Infinity : -Infinity
 		: val;
 
-// ─── Column widths ───────────────────────────────────────────────────────────
-
-// ─── Component ───────────────────────────────────────────────────────────────
-
 function StockTable({
 	stocks,
 	activeTab,
@@ -39,7 +35,6 @@ function StockTable({
 	onDelete,
 }) {
 	const { ltpMap } = useMarketPrices();
-	// Per-tab sort state: { [tab]: { col, dir } }
 	const [sortByTab, setSortByTab] = useState({
 		0: { col: "name", dir: "asc" },
 		1: { col: "name", dir: "asc" },
@@ -56,7 +51,6 @@ function StockTable({
 		});
 	};
 
-	// Pre-compute dormant metrics for all stocks when on dormant tab
 	const dormantMetricsMap = useMemo(() => {
 		if (activeTab !== 1) return {};
 		const map = {};

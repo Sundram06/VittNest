@@ -2,7 +2,6 @@ import PropTypes from "prop-types";
 import { Box, Typography } from "@mui/material";
 import useLandingTokens, { FONT_BODY, FONT_DISPLAY, FONT_UI } from "./useLandingTokens";
 
-/** Eyebrow, headline and optional intro used at the top of each landing section. */
 export default function SectionHeading({ eyebrow, title, intro, align = "left", id }) {
 	const { teal, textPrimary, textSecondary } = useLandingTokens();
 	const centred = align === "center";

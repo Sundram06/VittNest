@@ -7,7 +7,6 @@ import PnlBadge from "./ui/PnlBadge";
 import { computeDormantMetrics, liveStockMetrics } from "../util/portfolioMetrics.mjs";
 import { rupee } from "../util/format.mjs";
 
-// ─── Stock name cell ─────────────────────────────────────────────────────────
 function StockNameCell({ name }) {
 	return (
 		<Box>
@@ -121,7 +120,7 @@ function StockTableRow({
 			<TableCell align="right">
 				{pnl !== null
 					? <PnlBadge value={pnl} pct={pnlPct} />
-					: <Typography sx={{ fontSize: "0.875rem", color: "text.disabled" }}>—</Typography>
+					: <Typography sx={{ fontSize: "0.875rem", color: "text.disabled" }}>–</Typography>
 				}
 			</TableCell>
 			<TableCell align="center">

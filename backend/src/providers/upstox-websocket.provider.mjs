@@ -18,7 +18,6 @@ const PROTO_PATH = path.resolve(
 const AUTHORIZE_URL =
 	"https://api.upstox.com/v3/feed/market-data-feed/authorize";
 
-// Backoff delays in ms: 1s, 5s, 10s, 30s, 60s
 const BACKOFF_DELAYS = [1000, 5000, 10000, 30000, 60000];
 
 let ws = null;
@@ -74,17 +73,17 @@ const handleMessage = (data) => {
 			if (msg.type === "market_info") {
 				logInfo("Market status received", { segmentStatus: msg.marketInfo?.segmentStatus });
 			}
-		} catch { /* ignore */ }
+		} catch {}
 		return;
 	}
 
 	const decoded = decodeMessage(data);
 	if (!decoded) return;
 
-	// toJSON converts enums to string names (e.g. "live_feed") and int64 to strings
+	// toJSON turns enums into names ("live_feed") and int64 into strings.
 	const obj = decoded.toJSON();
 
-	// Both initial_feed (snapshot on connect) and live_feed (price updates) carry LTP data
+	// initial_feed is the snapshot Upstox sends on connect.
 	if ((obj.type === "initial_feed" || obj.type === "live_feed") && obj.feeds) {
 		for (const [instrumentKey, feedData] of Object.entries(obj.feeds)) {
 			const ltpc = feedData.ltpc;
@@ -117,7 +116,7 @@ export const connect = async () => {
 		ws.on("open", () => {
 			logInfo("Upstox WebSocket connected");
 			reconnectAttempts = 0;
-			// Subscribe to all currently active instruments (handles initial connect + reconnects)
+			// A new connection starts with no subscriptions, so this also covers reconnects.
 			const keys = subscriptionService.getActiveKeys();
 			if (keys.length > 0) sendSubscription(keys);
 		});
@@ -139,7 +138,6 @@ export const connect = async () => {
 	}
 };
 
-// Subscribe to additional instrument keys on an already-open connection
 export const subscribe = (instrumentKeys) => {
 	sendSubscription(instrumentKeys);
 };

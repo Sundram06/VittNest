@@ -7,8 +7,8 @@ const lot = (id, date, quantity, avgPrice) => ({ id, date: d(date), quantity, av
 const sell = (id, date, quantity, price) => ({ id, date: d(date), quantity, price });
 const byId = (result) => Object.fromEntries(result.lots.map((l) => [l.id, l]));
 
-// Runs the pre-ledger algorithm the way the old sell endpoint did: one sell at a
-// time, in date order, against lots dated on/before the sell with shares left.
+// Drives the legacy oracle one sell at a time in date order, against lots dated
+// on or before the sell with shares left, as its original caller did.
 async function legacyReplay(lots, sells) {
 	const rows = lots.map((l) => ({
 		...l,
@@ -32,7 +32,7 @@ async function legacyReplay(lots, sells) {
 	return { rows };
 }
 
-describe("replayLedger — ported legacy cases", () => {
+describe("replayLedger: ported legacy cases", () => {
 	it("sells in FIFO order and computes pnl", () => {
 		const r = replayLedger({
 			lots: [lot("a", "2025-01-01", 10, 100), lot("b", "2025-02-01", 5, 120)],
@@ -54,7 +54,7 @@ describe("replayLedger — ported legacy cases", () => {
 	});
 });
 
-describe("replayLedger — the bug it fixes", () => {
+describe("replayLedger: the bug it fixes", () => {
 	it("keeps two separate sells of one lot as two sells", () => {
 		const r = replayLedger({
 			lots: [lot("a", "2025-01-01", 10, 100)],
@@ -64,14 +64,14 @@ describe("replayLedger — the bug it fixes", () => {
 			{ id: "feb", allocations: [{ lotId: "a", quantity: 5, buyPrice: 100, pnl: 100 }], pnl: 100 },
 			{ id: "mar", allocations: [{ lotId: "a", quantity: 5, buyPrice: 100, pnl: -100 }], pnl: -100 },
 		]);
-		// The lot cache still shows the blended view the frontend reads today.
+		// The lot cache keeps the blended view the frontend reads.
 		expect(byId(r).a).toMatchObject({ quantitySold: 10, sellingPrice: 100, pnl: 0 });
 		expect(byId(r).a.dateSold).toEqual(d("2025-03-01"));
 	});
 
 	it("replays a backdated lot correctly because sells are stored, not reconstructed", () => {
-		// Buy 10 @100 (Jan), sell 5 @120 (Feb), sell 5 @80 (Mar), then a backdated
-		// buy of 4 @50 in December is inserted. FIFO must now consume December first.
+		// A backdated December lot is inserted before existing sells; FIFO must
+		// now consume it first.
 		const r = replayLedger({
 			lots: [lot("dec", "2024-12-01", 4, 50), lot("jan", "2025-01-01", 10, 100)],
 			sells: [sell("feb", "2025-02-01", 5, 120), sell("mar", "2025-03-01", 5, 80)],
@@ -93,7 +93,7 @@ describe("replayLedger — the bug it fixes", () => {
 	});
 });
 
-describe("replayLedger — same-day pooling is preserved exactly", () => {
+describe("replayLedger: same-day pooling is preserved exactly", () => {
 	it("splits a sell pro-rata across same-day lots", () => {
 		const r = replayLedger({
 			lots: [lot("x", "2025-01-01", 30, 100), lot("y", "2025-01-01", 10, 200)],
@@ -126,7 +126,7 @@ describe("replayLedger — same-day pooling is preserved exactly", () => {
 	});
 });
 
-describe("replayLedger — randomized equivalence with the legacy algorithm", () => {
+describe("replayLedger: randomized equivalence with the legacy algorithm", () => {
 	// Deterministic PRNG so failures reproduce.
 	const rng = (seed) => () => {
 		seed = (seed * 1664525 + 1013904223) >>> 0;

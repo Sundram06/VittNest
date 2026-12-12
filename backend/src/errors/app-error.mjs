@@ -1,11 +1,5 @@
 export class AppError extends Error {
-	/**
-	 * @param {string} message           shown to the user
-	 * @param {number} [statusCode=500]
-	 * @param {object} [options]
-	 * @param {string} [options.code]    machine-readable reason the frontend can branch on
-	 * @param {*} [options.details]
-	 */
+	// `message` is shown to the user; `code` is what the frontend branches on.
 	constructor(message, statusCode = 500, { code = null, details = null } = {}) {
 		super(message);
 		this.name = "AppError";

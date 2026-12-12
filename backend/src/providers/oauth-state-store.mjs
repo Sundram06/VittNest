@@ -4,17 +4,10 @@ const COOKIE_NAME = "vittnest_oauth_state";
 const COOKIE_PATH = "/api/auth/google";
 const STATE_TTL_MS = 10 * 60 * 1000;
 
-/**
- * OAuth `state` kept in a short-lived cookie instead of a server session.
- * The callback only succeeds in the browser that started the sign-in, so a
- * callback link made from someone else's Google account cannot log a victim
- * into that account. SameSite=Lax still sends the cookie on Google's
- * top-level redirect back to the callback. Requires cookie-parser on the
- * callback route.
- *
- * The method arities are what passport-oauth2 dispatches on: store(req, meta, cb)
- * and verify(req, state, cb).
- */
+// The callback only succeeds in the browser that started sign-in, so a callback
+// link from someone else's Google account cannot log a victim into it. SameSite=Lax
+// still sends the cookie on Google's redirect back. Needs cookie-parser on the callback.
+// passport-oauth2 dispatches on these methods' arity; keep (req, meta, cb) and (req, state, cb).
 export const createCookieStateStore = ({ secure }) => {
 	const cookieOptions = { httpOnly: true, secure, sameSite: "lax", path: COOKIE_PATH };
 

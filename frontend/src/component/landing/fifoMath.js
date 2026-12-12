@@ -1,4 +1,4 @@
-/** Works out the sale's profit both ways, so the numbers shown always follow the trades. */
+// Computed from the trades so the example's figures always match them.
 export function compareMethods(trades) {
 	const buys = trades.filter((t) => t.side === "Buy");
 	const sell = trades.find((t) => t.side === "Sell");

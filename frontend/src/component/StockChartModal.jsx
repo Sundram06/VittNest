@@ -30,7 +30,6 @@ import RemoveIcon from "@mui/icons-material/Remove";
 import { useMarketPrices } from "../context/MarketDataContext";
 import { rupee as sharedRupee } from "../util/format.mjs";
 
-// ─── Constants ────────────────────────────────────────────────────────────────
 const RANGES = [
 	{ label: "1W", days: 7 },
 	{ label: "1M", days: 30 },
@@ -40,14 +39,9 @@ const RANGES = [
 	{ label: "ALL", days: 9999 },
 ];
 
-// ─── Price data helpers ───────────────────────────────────────────────────────
 const todayIso = () => new Date().toISOString().split("T")[0];
 
-/**
- * Candles from the API only include closed trading days. During market hours
- * (or after close, before the next daily candle lands) append today's LTP so
- * the chart tip matches the price shown in the header.
- */
+// Candles cover closed days only; append today's LTP so the chart tip matches the header price.
 function appendLivePoint(candles, ltp) {
 	if (!candles?.length || ltp == null) return candles ?? [];
 	const today = todayIso();
@@ -56,10 +50,7 @@ function appendLivePoint(candles, ltp) {
 	return [...candles, { date: today, price: ltp, live: true }];
 }
 
-/**
- * Snap an event date to the nearest trading day on or before it. Holidays and
- * weekends have no candle, so an exact lookup would drop the marker.
- */
+// Holidays and weekends have no candle, so an exact date lookup would drop the marker.
 function findPriceOnOrBefore(sortedData, isoDate) {
 	let lo = 0;
 	let hi = sortedData.length - 1;
@@ -76,7 +67,6 @@ function findPriceOnOrBefore(sortedData, isoDate) {
 	return best;
 }
 
-// ─── Compute avg buy step line from history ───────────────────────────────────
 function computeAvgBuySteps(history) {
 	if (!history || history.length === 0) return [];
 	const events = [];
@@ -105,7 +95,6 @@ function computeAvgBuySteps(history) {
 	return steps;
 }
 
-// ─── Merge avg buy steps into price data ─────────────────────────────────────
 function mergePriceWithAvgBuy(priceData, steps) {
 	if (!steps.length) return priceData.map((d) => ({ ...d, avgBuy: null }));
 
@@ -120,7 +109,6 @@ function mergePriceWithAvgBuy(priceData, steps) {
 	});
 }
 
-// ─── Formatters ───────────────────────────────────────────────────────────────
 const rupee = (n, dec = 0) => sharedRupee(n, { decimals: dec, absolute: true });
 
 const fmtAxisDate = (str) => {
@@ -129,7 +117,6 @@ const fmtAxisDate = (str) => {
 	return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
 };
 
-// ─── Custom tooltip ───────────────────────────────────────────────────────────
 function ChartTooltip({ active, payload, label, theme }) {
 	if (!active || !payload?.length) return null;
 	const price = payload.find((p) => p.dataKey === "price")?.value;
@@ -181,7 +168,6 @@ function ChartTooltip({ active, payload, label, theme }) {
 	);
 }
 
-// ─── Time range pill selector ─────────────────────────────────────────────────
 function RangePills({ selected, onChange, theme }) {
 	return (
 		<Box sx={{ display: "flex", gap: 0.5 }}>
@@ -220,7 +206,6 @@ function RangePills({ selected, onChange, theme }) {
 	);
 }
 
-// ─── Stat row inside holdings panel ──────────────────────────────────────────
 function StatRow({ label, value, valueColor }) {
 	return (
 		<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", py: 0.5 }}>
@@ -234,7 +219,6 @@ function StatRow({ label, value, valueColor }) {
 	);
 }
 
-// ─── Holdings panel (active stocks) ──────────────────────────────────────────
 function HoldingsPanel({ stock, metrics, ltp, onAddMore, onSell, theme }) {
 	const avgPrice = metrics?.avgPrice ?? stock?.avgPrice ?? 0;
 	const qty = stock?.quantity ?? 0;
@@ -273,7 +257,7 @@ function HoldingsPanel({ stock, metrics, ltp, onAddMore, onSell, theme }) {
 			<StatRow label="Avg Buy Price" value={rupee(avgPrice, 2)} />
 			<StatRow
 				label="Current LTP"
-				value={ltp != null ? rupee(ltp, 2) : "—"}
+				value={ltp != null ? rupee(ltp, 2) : "–"}
 				valueColor={ltp != null ? theme.palette.primary.main : undefined}
 			/>
 			<StatRow label="Shares Held" value={qty} />
@@ -283,12 +267,11 @@ function HoldingsPanel({ stock, metrics, ltp, onAddMore, onSell, theme }) {
 			<StatRow label="Total Invested" value={rupee(totalInvested)} />
 			<StatRow
 				label="Current Value"
-				value={currentValue != null ? rupee(currentValue) : "—"}
+				value={currentValue != null ? rupee(currentValue) : "–"}
 			/>
 
 			<Divider sx={{ my: 1 }} />
 
-			{/* P&L badge */}
 			<Box
 				sx={{
 					mt: 0.5,
@@ -304,7 +287,7 @@ function HoldingsPanel({ stock, metrics, ltp, onAddMore, onSell, theme }) {
 					Unrealized P&amp;L
 				</Typography>
 				<Typography sx={{ fontSize: "1.1rem", fontWeight: 800, color: pnlColor, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em" }}>
-					{pnl != null ? `${pnl >= 0 ? "+" : "−"}${rupee(pnl)}` : "—"}
+					{pnl != null ? `${pnl >= 0 ? "+" : "−"}${rupee(pnl)}` : "–"}
 				</Typography>
 				{pnlPct != null && (
 					<Typography sx={{ fontSize: "0.72rem", fontWeight: 600, color: pnlColor, opacity: 0.85 }}>
@@ -313,7 +296,6 @@ function HoldingsPanel({ stock, metrics, ltp, onAddMore, onSell, theme }) {
 				)}
 			</Box>
 
-			{/* Action buttons */}
 			<Box sx={{ mt: "auto", display: "flex", flexDirection: "column", gap: 1 }}>
 				<Button
 					variant="contained"
@@ -338,7 +320,6 @@ function HoldingsPanel({ stock, metrics, ltp, onAddMore, onSell, theme }) {
 	);
 }
 
-// ─── Trade summary panel (dormant stocks) ────────────────────────────────────
 function TradeSummaryPanel({ stock, metrics, history, theme }) {
 	const avgBuyPrice = metrics?.avgBuyPrice ?? stock?.avgPrice ?? 0;
 	const green = theme.palette.success.main;
@@ -373,8 +354,8 @@ function TradeSummaryPanel({ stock, metrics, history, theme }) {
 			</Typography>
 
 			<StatRow label="Avg Buy Price" value={rupee(avgBuyPrice, 2)} />
-			<StatRow label="Exit Price" value={totals.avgSell != null ? rupee(totals.avgSell, 2) : "—"} valueColor={theme.palette.primary.main} />
-			<StatRow label="Shares Traded" value={totals.soldQty ?? "—"} />
+			<StatRow label="Exit Price" value={totals.avgSell != null ? rupee(totals.avgSell, 2) : "–"} valueColor={theme.palette.primary.main} />
+			<StatRow label="Shares Traded" value={totals.soldQty ?? "–"} />
 
 			<Divider sx={{ my: 1 }} />
 
@@ -397,7 +378,7 @@ function TradeSummaryPanel({ stock, metrics, history, theme }) {
 					Realized P&amp;L
 				</Typography>
 				<Typography sx={{ fontSize: "1.1rem", fontWeight: 800, color: pnlColor, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em" }}>
-					{totals.totalPnl != null ? `${totals.totalPnl >= 0 ? "+" : "−"}${rupee(totals.totalPnl)}` : "—"}
+					{totals.totalPnl != null ? `${totals.totalPnl >= 0 ? "+" : "−"}${rupee(totals.totalPnl)}` : "–"}
 				</Typography>
 				{totals.pnlPct != null && (
 					<Typography sx={{ fontSize: "0.72rem", fontWeight: 600, color: pnlColor, opacity: 0.85 }}>
@@ -409,7 +390,6 @@ function TradeSummaryPanel({ stock, metrics, history, theme }) {
 	);
 }
 
-// ─── Main chart area ──────────────────────────────────────────────────────────
 function ChartArea({ filteredData, buyEvents, sellEvents, yDomain, gradientStop, theme }) {
 	const teal = theme.palette.primary.main;
 	const green = theme.palette.success.main;
@@ -462,7 +442,6 @@ function ChartArea({ filteredData, buyEvents, sellEvents, yDomain, gradientStop,
 					cursor={{ stroke: theme.palette.divider, strokeWidth: 1, strokeDasharray: "4 4" }}
 				/>
 
-				{/* Area fill under price curve */}
 				<Area
 					type="monotone"
 					dataKey="price"
@@ -474,7 +453,6 @@ function ChartArea({ filteredData, buyEvents, sellEvents, yDomain, gradientStop,
 					activeDot={{ r: 4, fill: teal, stroke: theme.palette.background.paper, strokeWidth: 2 }}
 				/>
 
-				{/* Avg buy step function line */}
 				<Line
 					type="stepAfter"
 					dataKey="avgBuy"
@@ -487,7 +465,6 @@ function ChartArea({ filteredData, buyEvents, sellEvents, yDomain, gradientStop,
 					activeDot={false}
 				/>
 
-				{/* Buy markers ▲ */}
 				{buyEvents.map((ev, i) => (
 					<ReferenceDot
 						key={`b${i}`}
@@ -501,7 +478,6 @@ function ChartArea({ filteredData, buyEvents, sellEvents, yDomain, gradientStop,
 					/>
 				))}
 
-				{/* Sell markers ▼ */}
 				{sellEvents.map((ev, i) => (
 					<ReferenceDot
 						key={`s${i}`}
@@ -519,7 +495,6 @@ function ChartArea({ filteredData, buyEvents, sellEvents, yDomain, gradientStop,
 	);
 }
 
-// ─── Chart body: loading / error / empty / chart ─────────────────────────────
 function ChartBody({ chartState, errorMessage, onRetry, theme, ...chartProps }) {
 	if (chartState === "ready") return <ChartArea theme={theme} {...chartProps} />;
 
@@ -573,7 +548,6 @@ function ChartBody({ chartState, errorMessage, onRetry, theme, ...chartProps }) 
 	);
 }
 
-// ─── Main component ───────────────────────────────────────────────────────────
 export default function StockChartModal({
 	open,
 	onClose,
@@ -593,11 +567,10 @@ export default function StockChartModal({
 	const ltp = ltpMap?.[stockName]?.ltp ?? null;
 	const metrics = activeStockMetrics?.[stock?._id];
 
-	// Instrument identifier for the price-history API. Stocks added before
-	// Phase 1 have no instrumentKey; the backend resolves the symbol instead.
+	// Stocks without an instrumentKey send the symbol; the backend resolves it.
 	const instrument = stock?.instrumentKey || stockName || null;
 
-	// Fetch full 5Y daily closes once per stock; range pills filter client-side.
+	// One 5-year fetch per stock; the range pills filter client-side.
 	const {
 		data: historyResponse,
 		isLoading: isPriceLoading,
@@ -618,16 +591,13 @@ export default function StockChartModal({
 		[historyResponse, ltp],
 	);
 
-	// Compute avg buy step line from real history
 	const avgBuySteps = useMemo(() => computeAvgBuySteps(history ?? []), [history]);
 
-	// Merge price + avgBuy
 	const fullData = useMemo(
 		() => mergePriceWithAvgBuy(allPriceData, avgBuySteps),
 		[allPriceData, avgBuySteps],
 	);
 
-	// Filter by time range
 	const filteredData = useMemo(() => {
 		const r = RANGES.find((x) => x.label === range);
 		if (!r || r.days >= 9999 || !fullData.length) return fullData;
@@ -637,7 +607,6 @@ export default function StockChartModal({
 		return fullData.filter((d) => d.date >= cutStr);
 	}, [fullData, range]);
 
-	// Y-domain + gradient stop
 	const { yDomain, gradientStop } = useMemo(() => {
 		if (!filteredData.length) return { yDomain: [0, 100], gradientStop: 50 };
 		const allVals = filteredData.flatMap((d) =>
@@ -650,8 +619,6 @@ export default function StockChartModal({
 		return { yDomain: [mn, mx], gradientStop: Math.max(0, Math.min(100, stop)) };
 	}, [filteredData]);
 
-	// Buy/sell marker events — snap each event date to the last trading day on
-	// or before it so weekend/holiday transactions still get a marker.
 	const { buyEvents, sellEvents } = useMemo(() => {
 		if (!filteredData.length) return { buyEvents: [], sellEvents: [] };
 		const firstDate = filteredData[0].date;
@@ -682,7 +649,6 @@ export default function StockChartModal({
 				? "empty"
 				: "ready";
 
-	// ── Chart header (stock name + LTP + P&L) ────────────────────────────────
 	const pnl = ltp != null && (metrics?.avgPrice ?? stock?.avgPrice)
 		? (ltp - (metrics?.avgPrice ?? stock?.avgPrice)) * (stock?.quantity ?? 0)
 		: null;
@@ -693,7 +659,6 @@ export default function StockChartModal({
 	const red = theme.palette.error.main;
 	const pnlColor = pnl === null ? "text.disabled" : pnl > 0 ? green : pnl < 0 ? red : "text.secondary";
 
-	// ── Mobile layout ─────────────────────────────────────────────────────────
 	if (isMobile) {
 		return (
 			<Modal open={open} onClose={onClose} sx={{ display: "flex", alignItems: "flex-end" }}>
@@ -709,7 +674,6 @@ export default function StockChartModal({
 						outline: "none",
 					}}
 				>
-					{/* Header */}
 					<Box sx={{ px: 2, pt: 2, pb: 1.5, flexShrink: 0, borderBottom: `1px solid ${theme.palette.divider}` }}>
 						<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
 							<Box>
@@ -719,7 +683,7 @@ export default function StockChartModal({
 								</Box>
 								<Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 0.25 }}>
 									<Typography sx={{ fontSize: "1.3rem", fontWeight: 800, fontVariantNumeric: "tabular-nums", color: theme.palette.primary.main }}>
-										{ltp != null ? rupee(ltp, 2) : "—"}
+										{ltp != null ? rupee(ltp, 2) : "–"}
 									</Typography>
 									{pnl != null && (
 										<Typography sx={{ fontSize: "0.72rem", fontWeight: 700, color: pnlColor }}>
@@ -737,9 +701,7 @@ export default function StockChartModal({
 						</Box>
 					</Box>
 
-					{/* Scrollable content */}
 					<Box sx={{ flex: 1, overflowY: "auto" }}>
-						{/* Chart */}
 						<Box sx={{ height: "45vh", px: 0.5, pt: 1, pb: 0 }}>
 							<ChartBody
 								chartState={chartState}
@@ -756,7 +718,6 @@ export default function StockChartModal({
 
 						<Divider sx={{ mx: 2 }} />
 
-						{/* Panel */}
 						{isActive ? (
 							<HoldingsPanel
 								stock={stock}
@@ -775,7 +736,6 @@ export default function StockChartModal({
 		);
 	}
 
-	// ── Desktop layout ────────────────────────────────────────────────────────
 	return (
 		<Modal open={open} onClose={onClose}>
 			<Box
@@ -796,7 +756,6 @@ export default function StockChartModal({
 					outline: "none",
 				}}
 			>
-				{/* ── Left: chart area ─────────────────────────────────── */}
 				<Box
 					sx={{
 						flex: "0 0 65%",
@@ -806,7 +765,6 @@ export default function StockChartModal({
 						overflow: "hidden",
 					}}
 				>
-					{/* Chart header */}
 					<Box
 						sx={{
 							px: 3,
@@ -843,7 +801,7 @@ export default function StockChartModal({
 											lineHeight: 1,
 										}}
 									>
-										{ltp != null ? rupee(ltp, 2) : "—"}
+										{ltp != null ? rupee(ltp, 2) : "–"}
 									</Typography>
 									{pnl != null && (
 										<Box
@@ -872,7 +830,6 @@ export default function StockChartModal({
 							</Box>
 						</Box>
 
-						{/* Legend */}
 						<Box sx={{ display: "flex", gap: 2.5, mt: 1.5 }}>
 							<Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
 								<Box sx={{ width: 16, height: 2, bgcolor: theme.palette.primary.main, borderRadius: 1 }} />
@@ -893,7 +850,6 @@ export default function StockChartModal({
 						</Box>
 					</Box>
 
-					{/* Chart */}
 					<Box sx={{ flex: 1, py: 1, pr: 1 }}>
 						<ChartBody
 							chartState={chartState}
@@ -908,7 +864,6 @@ export default function StockChartModal({
 						/>
 					</Box>
 
-					{/* Data source footer */}
 					<Box sx={{ px: 3, py: 1, flexShrink: 0, borderTop: `1px solid ${theme.palette.divider}` }}>
 						<Typography sx={{ fontSize: "0.6rem", color: "text.disabled", letterSpacing: "0.04em" }}>
 							Daily close prices via Upstox
@@ -919,7 +874,6 @@ export default function StockChartModal({
 					</Box>
 				</Box>
 
-				{/* ── Right: holdings / trade summary panel ────────────── */}
 				<Box
 					sx={{
 						flex: "0 0 35%",

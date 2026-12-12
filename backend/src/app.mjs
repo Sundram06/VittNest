@@ -19,8 +19,7 @@ import { rateLimit } from "./middlewares/rate-limit.mjs";
 
 export const createApp = () => {
 	const app = express();
-	// Without this, behind a proxy every request appears to come from the proxy,
-	// and per-IP rate limits would be shared by all users.
+	// Without this, behind a proxy all users share one per-IP rate-limit budget.
 	app.set("trust proxy", env.TRUST_PROXY);
 
 	app.use(requestId);
@@ -34,8 +33,8 @@ export const createApp = () => {
 			exposedHeaders: ["Content-Disposition"],
 		}),
 	);
-	// Flood guard for the whole instance, ahead of body parsing so a flood is
-	// turned away cheaply. Render's health check is never limited.
+	// Ahead of body parsing so a flood is turned away cheaply. Render's health
+	// check is never limited.
 	app.use(rateLimit({ windowMinutes: 1, limit: 300, skip: (req) => req.path === "/healthz" }));
 	app.use(jsonBody);
 

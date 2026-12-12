@@ -90,10 +90,6 @@ function ListSkeleton() {
 	);
 }
 
-/**
- * Placeholder in the shape of the holdings view while the first load runs:
- * the table's own columns on desktop, compact rows on mobile.
- */
 export default function PortfolioSkeleton({ activeTab = 0 }) {
 	const theme = useTheme();
 	const isMobile = useMediaQuery(theme.breakpoints.down("md"));

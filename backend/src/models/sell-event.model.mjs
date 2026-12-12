@@ -2,10 +2,8 @@ import mongoose from "mongoose";
 
 const Schema = mongoose.Schema;
 
-// One document per sale. The allocations record which buy lots the sale
-// consumed under FIFO; they are rewritten by every ledger replay, so they are
-// a cache of replayLedger() output, not user input. date/quantity/price are the
-// user's (or broker's) facts and are never changed by a replay.
+// `allocations` is a cache of replayLedger() output, rewritten by every replay.
+// date, quantity and price are the user's or broker's facts; a replay never changes them.
 const allocationSchema = new Schema(
 	{
 		historyId: { type: Schema.Types.ObjectId, ref: "History", required: true },
@@ -23,8 +21,8 @@ const sellEventSchema = new Schema(
 		date: { type: Date, required: true },
 		quantity: { type: Number, required: true, min: 1 },
 		price: { type: Number, required: true, min: 0 },
-		// MANUAL: entered in the app. MIGRATED_DERIVED: reconstructed from the
-		// pre-ledger History shape, so it may merge sells that were separate.
+		// MIGRATED_DERIVED: rebuilt from History caches, so it may merge sells that
+		// were separate.
 		source: { type: String, default: "MANUAL" },
 		externalTradeId: { type: String },
 		importBatchId: { type: Schema.Types.ObjectId },

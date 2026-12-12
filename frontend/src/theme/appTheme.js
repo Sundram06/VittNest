@@ -1,7 +1,5 @@
 import { createTheme } from '@mui/material/styles';
 
-// ─── Design Tokens ─────────────────────────────────────────────────────────
-// Single source of truth. See DESIGN_SYSTEM.md for full rationale.
 const modeTokens = {
   light: {
     background: {
@@ -126,7 +124,6 @@ export const createAppTheme = (mode = 'light') => {
       },
     },
     typography: {
-      // DM Sans as MUI base — used for all components, forms, tables, buttons
       fontFamily: '"DM Sans", system-ui, sans-serif',
       fontWeightRegular: 400,
       fontWeightMedium: 500,

@@ -27,9 +27,6 @@ export const createHistory = async (userId, newHistory) => {
 		return { error: "Stock not found", statusCode: 404 };
 	}
 
-	// Save the lot and replay the stock's ledger in one transaction. With sells
-	// present, a backdated lot moves FIFO allocations; without sells the replay
-	// just refreshes quantity and avgPrice.
 	const saved = await addLotAndRebuild(stock, history);
 	if (saved.error) return saved;
 
@@ -39,8 +36,7 @@ export const createHistory = async (userId, newHistory) => {
 export const sellHistory = async (userId, { quantity, avgPrice, date, stockId }) => {
 	const quantityToSell = Number(quantity);
 	const sellingPrice = Number(avgPrice);
-	// A date that was supplied but can't be parsed must not silently become
-	// "now" — that is how a sale can end up dated before its own purchase.
+	// An unparseable date must not silently become "now": that can date a sale before its purchase.
 	if (date != null && date !== "" && Number.isNaN(new Date(date).getTime())) {
 		return { error: "Sale date is not a valid date", statusCode: 400 };
 	}
@@ -56,9 +52,6 @@ export const sellHistory = async (userId, { quantity, avgPrice, date, stockId })
 		return { error: "Stock not found", statusCode: 404 };
 	}
 
-	// Validate and write in one transaction: a sell that cannot be filled is
-	// rejected before any row is touched (the old path saved lots one by one
-	// and could leave a half-applied sell behind on failure).
 	return withTransaction((session) =>
 		recordSell({
 			stock,

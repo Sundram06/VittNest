@@ -1,4 +1,3 @@
-// DeleteStockModal.jsx
 import PropTypes from "prop-types";
 import {
 	Dialog,

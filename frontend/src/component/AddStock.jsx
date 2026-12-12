@@ -21,7 +21,6 @@ import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import dayjs from "dayjs";
 import { searchInstruments } from "../util/api/market.mjs";
 
-// Computes how many unsold shares were available as of a given date string "YYYY-MM-DD".
 function computeAvailableQty(lotHistory, dateStr) {
 	if (!dateStr || !lotHistory?.length) return 0;
 	const cutoff = new Date(dateStr);
@@ -53,7 +52,6 @@ export default function AddStock({
 	const [purchaseDate, setPurchaseDate] = useState(null);
 	const [selectedInstrumentKey, setSelectedInstrumentKey] = useState("");
 
-	// For sell mode: effective max qty based on selected sell date
 	const effectiveMaxQty = isSell && purchaseDate && lotHistory.length
 		? computeAvailableQty(lotHistory, dayjs(purchaseDate).format("YYYY-MM-DD"))
 		: maxSellQuantity;
@@ -243,7 +241,7 @@ export default function AddStock({
 						</Box>
 					)}
 
-					{/* In sell mode: date comes first so available qty can be computed */}
+					{/* In sell mode the date comes first: the available quantity depends on it. */}
 					<LocalizationProvider dateAdapter={AdapterDayjs}>
 						<DatePicker
 							label={isSell ? "Sell Date" : "Date Purchased"}

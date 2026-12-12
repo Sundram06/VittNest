@@ -8,8 +8,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import { ThemeProvider } from "../theme/ThemeContext";
 import authSlice from "../store/auth-slice";
 
-// Renders a component with everything the app provides, with a fresh store and
-// query cache for each test.
+// Fresh store and query cache per call, so tests do not share state.
 export function renderWithProviders(ui, { route = "/", preloadedState, client } = {}) {
 	const store = configureStore({ reducer: { auth: authSlice.reducer }, preloadedState });
 	const queryClient =
@@ -33,12 +32,10 @@ export function renderWithProviders(ui, { route = "/", preloadedState, client } 
 	};
 }
 
-/** Waits until the portfolio's loading skeletons have been replaced by data. */
 export async function waitForPortfolio() {
 	await waitFor(() => expect(screen.queryAllByRole("status", { name: /^Loading your/ })).toHaveLength(0));
 }
 
-/** A signed-in user, in the shape auth-slice stores. */
 export const signedIn = (user = { _id: "u1", name: "Test User" }) => ({
 	auth: { user, token: "test-token", isAuthLoading: false, sessionActive: "active", logoutMessage: null },
 });

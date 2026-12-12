@@ -5,17 +5,12 @@ import { logInfo, logError } from "../utils/logger.mjs";
 
 const LTP_URL = "https://api.upstox.com/v3/market-quote/ltp";
 
-/**
- * Fetches last traded price for all given instrument keys via REST and
- * populates the market cache. Called on startup and when new stocks are added
- * so the dashboard always shows a price even when the market is closed.
- */
+// The WebSocket sends nothing while the market is closed, so prices are seeded over REST.
 export const fetchAndCacheLTP = async (instrumentKeys) => {
 	if (!instrumentKeys || instrumentKeys.length === 0) return;
 
 	try {
 		const token = getAnalyticsToken();
-		// Upstox accepts comma-separated instrument_key values
 		const url = `${LTP_URL}?instrument_key=${instrumentKeys.join(",")}`;
 
 		const res = await fetch(url, {
@@ -39,7 +34,8 @@ export const fetchAndCacheLTP = async (instrumentKeys) => {
 		const entries = Object.entries(json.data);
 		let count = 0;
 		for (const [, quote] of entries) {
-			const key = quote.instrument_token; // e.g. "NSE_EQ|INE766P01016" — matches our cache format
+			// instrument_token is in the cache's NSE_EQ|ISIN format.
+			const key = quote.instrument_token;
 			const ltp = quote.last_price;
 			if (key && ltp != null) {
 				marketCache.updateLTP(key, { ltp, cp: quote.cp ?? ltp });

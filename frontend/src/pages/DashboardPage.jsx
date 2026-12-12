@@ -11,7 +11,6 @@ import FullPageLoader from "../component/FullPageLoader";
 import { Box, Typography, Fab, useTheme, useMediaQuery, Paper } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 
-// Mobile floating "+" button: size and its distance from the screen edge.
 const FAB_SIZE = 48;
 const FAB_GAP = 20;
 
@@ -60,7 +59,6 @@ export default function DashboardPage() {
 					width: "100%",
 				}}
 			>
-				{/* ── Page heading ─────────────────────────────── */}
 				<Typography
 					variant="h4"
 					fontWeight={700}
@@ -75,10 +73,8 @@ export default function DashboardPage() {
 						: "My Portfolio"}
 				</Typography>
 
-				{/* ── Summary strip ────────────────────────────── */}
 				<PortfolioSummary />
 
-				{/* ── Card: toolbar + table ────────────────────── */}
 				<Paper
 					elevation={0}
 					sx={{

@@ -8,9 +8,8 @@ import { planImport } from "./plan.service.mjs";
 import { fingerprint, snapshot } from "./state.mjs";
 import { describeBatch } from "./batches.service.mjs";
 
-// The plan is rebuilt inside the transaction so it acts on current data. A
-// stock whose chosen option no longer replays is refused rather than written
-// differently from what the preview showed.
+// The plan is rebuilt inside the transaction so it acts on current data; a stock whose
+// chosen option no longer replays is refused rather than written differently from the preview.
 
 const { ObjectId } = mongoose.Types;
 
@@ -22,11 +21,7 @@ async function insertLots(lots, { userId, stockId, session }) {
 	if (docs.length) await History.insertMany(docs, { session });
 }
 
-/**
- * Writes the broker's price and fill time onto rows the user had entered by
- * hand. Replacing the row rather than adding one keeps the ledger free of the
- * duplicate the trade would otherwise become.
- */
+// Overwrites the hand-typed row; adding a row instead would duplicate the trade.
 async function applyCorrections(updates = [], { importBatchId, session }) {
 	for (const { kind, doc } of updates) {
 		const Model = kind === "lot" ? History : SellEvent;

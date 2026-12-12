@@ -1,18 +1,10 @@
-// Pure FIFO ledger replay. No database, no I/O.
+// Preview, commit and recalculation all go through replayLedger, so what a user
+// is shown is exactly what gets written.
 //
-// Given every buy lot and every sell event for ONE stock, replays the sells in
-// chronological order and returns what each lot and each sell look like
-// afterwards. Preview, commit and recalculation all go through this function,
-// so what a user is shown is exactly what gets written.
-//
-// Allocation semantics are deliberately identical to the pre-ledger
-// applyFifoSell (see tests/fixtures/legacy-fifo-sell.mjs):
-//   - lots are consumed oldest trading day first;
-//   - lots bought on the SAME day are pooled and consumed pro-rata, with the
-//     last active lot of the day absorbing the rounding remainder;
-//   - a sell can only draw on lots dated on or before the sell date.
-// Changing these rules changes users' realised P&L, so it is a product
-// decision, not a refactor.
+// Allocation must match tests/fixtures/legacy-fifo-sell.mjs: oldest trading day
+// first; same-day lots pooled pro-rata, the last one absorbing rounding; a sell
+// draws only on lots dated on or before it. Changing this changes users'
+// realised P&L, so it is a product decision, not a refactor.
 
 const dayKey = (date) => {
 	const d = date instanceof Date ? date : new Date(date);
@@ -26,21 +18,8 @@ const toTime = (date) => {
 
 const round2 = (n) => parseFloat(n.toFixed(2));
 
-/**
- * @param {object}   input
- * @param {Array<{id: string, date: Date, quantity: number, avgPrice: number}>} input.lots
- *        Buy lots in ledger order (date asc, then insertion order). Order is
- *        significant for same-day lots, so pass them already sorted.
- * @param {Array<{id: string, date: Date, quantity: number, price: number}>} input.sells
- *        Sell events in any order. Ties on the same date keep input order.
- * @returns {{
- *   lots: Array<{id, quantitySold, sellingPrice, dateSold, pnl}>,
- *   sells: Array<{id, allocations: Array<{lotId, quantity, buyPrice, pnl}>, pnl}>,
- *   remainingQuantity: number,
- *   remainingCost: number,
- *   shortfall: null | {sellId, date, requested, filled}
- * }}
- */
+// `lots` must already be in ledger order (date, then insertion): it decides
+// same-day allocation. `sells` may come in any order; same-date ties keep it.
 export function replayLedger({ lots, sells }) {
 	const state = lots.map((lot) => ({
 		id: String(lot.id),
@@ -68,8 +47,6 @@ export function replayLedger({ lots, sells }) {
 		let remainingToSell = quantityToSell;
 		const allocations = [];
 
-		// Eligible lots: dated on/before the sell, with shares left. Keep ledger
-		// order, then group consecutive lots that share a trading day.
 		const eligible = state.filter(
 			(lot) => lot.time <= sell.time && lot.quantity - lot.quantitySold > 0,
 		);
@@ -158,12 +135,8 @@ export function replayLedger({ lots, sells }) {
 	};
 }
 
-/**
- * Rebuilds sell events from the pre-ledger History shape, exactly as the old
- * recalculateFifoForStock did: rows grouped by {dateSold, sellingPrice}. Lossy
- * when one lot was hit by several sells (only the last date and a blended price
- * survive), which is the bug the SellEvent ledger fixes going forward.
- */
+// Groups History sell caches by {dateSold, sellingPrice}. Lossy: a lot hit by
+// several sells keeps only the last date and a blended price.
 export function deriveLegacySellEvents(rows) {
 	const byKey = new Map();
 	for (const row of rows) {

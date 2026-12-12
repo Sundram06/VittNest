@@ -6,8 +6,8 @@ on:
     branches: [master]
   workflow_dispatch:
 
-# A new push to the same pull request cancels the run it replaces. Runs on
-# master are never cancelled, so every merged commit keeps its own result.
+# A new push to a pull request cancels its previous run; master runs are never
+# cancelled, so every merged commit keeps its own result.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -18,8 +18,7 @@ permissions:
 jobs:
   backend:
     name: Backend tests
-    # Pinned rather than ubuntu-latest: the in-memory MongoDB used by the tests
-    # downloads a server binary built for a specific Ubuntu release.
+    # Pinned: the in-memory MongoDB downloads a binary built for a specific Ubuntu release.
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     defaults:
@@ -36,8 +35,7 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
-      # The binary only changes with mongodb-memory-server-core, so key on its
-      # version: any other dependency bump would otherwise throw the cache away.
+      # Keyed on mongodb-memory-server-core alone so other dependency bumps keep the cache.
       - name: Read MongoDB test server version
         id: mongoms
         run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/mongodb-memory-server-core'].version")" >> "$GITHUB_OUTPUT"
@@ -50,9 +48,7 @@ jobs:
 
       - run: npm ci --no-audit --no-fund
 
-      # The test files run in parallel and each starts its own MongoDB. On a
-      # cold cache they all download the binary at once and race on its lock
-      # file, so fetch it once before the tests start.
+      # Parallel test files would race on the download's lock file on a cold cache.
       - name: Download MongoDB test binary
         run: node -e "import('mongodb-memory-server-core').then(({ MongoBinary }) => MongoBinary.getPath())"
 

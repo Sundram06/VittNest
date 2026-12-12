@@ -5,10 +5,8 @@ import useCompleteSignIn from "../hooks/useCompleteSignIn";
 import { exchangeGoogleCode } from "../util/api/auth.mjs";
 import { preloadDashboardCode } from "../util/preloadDashboard.mjs";
 
-// The backend redirects here with a one-time code in the fragment
-// (#code=...). Nothing is trusted from the URL itself: the code only becomes
-// a session once the backend accepts it. Every exit navigates with replace,
-// so the code never stays in the browser history.
+// Nothing from the URL is trusted: the one-time #code becomes a session only once the backend
+// accepts it. Every exit navigates with replace so the code never stays in history.
 export default function OAuthSuccessPage() {
 	const navigate = useNavigate();
 	const completeSignIn = useCompleteSignIn();

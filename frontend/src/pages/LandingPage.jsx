@@ -9,7 +9,6 @@ import DataPromise from "../component/landing/DataPromise";
 import Faq from "../component/landing/Faq";
 import FinalCta from "../component/landing/FinalCta";
 
-// Copy lives in component/landing/landingContent.js.
 export default function LandingPage() {
 	return (
 		<Box sx={{ bgcolor: "background.default", minHeight: "100vh", overflowX: "clip" }}>

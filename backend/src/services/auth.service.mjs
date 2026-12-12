@@ -7,15 +7,14 @@ import { issueAuthToken } from "./auth-token.service.mjs";
 import { redeemLoginCode } from "./login-code.service.mjs";
 
 // One answer for an unknown email, a Google-only account and a wrong password,
-// so the login form cannot be used to find out which emails are registered.
+// so the login form cannot reveal which emails are registered.
 const INVALID_CREDENTIALS = {
 	error: "Incorrect email or password. If you signed up with Google, use Continue with Google.",
 	statusCode: 401,
 	code: "INVALID_CREDENTIALS",
 };
 
-// Compared against when there is no password hash, so a missing account takes
-// as long to reject as a wrong password.
+// Compared against when there is no hash, so a missing account takes as long to reject as a wrong password.
 const UNMATCHABLE_HASH = "$2b$10$6A0pNjisUHdZh1lNN.wttee8dBVh.rL5V.AJmPmUvYfnZS0epu7Si";
 
 const NEUTRAL_RESET_MESSAGE = "If an account with that email exists, we have sent instructions to it.";
@@ -35,7 +34,7 @@ export const registerUser = async ({ name, email, password }) => {
 		password,
 		isEmailVerified: false,
 		emailVerificationToken: hashed,
-		emailVerificationExpires: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours
+		emailVerificationExpires: new Date(Date.now() + 24 * 60 * 60 * 1000),
 	});
 	await newUser.save();
 
@@ -54,7 +53,7 @@ export const loginUser = async ({ email, password }) => {
 	if (!passwordHash || !isPasswordValid) return INVALID_CREDENTIALS;
 
 	// Checked only after the password matches, so it reveals nothing to a guesser.
-	// isEmailVerified === false means explicitly unverified (new users). undefined = legacy user, treated as verified.
+	// Legacy users have no isEmailVerified and count as verified.
 	if (user.isEmailVerified === false) {
 		return {
 			error: "Please verify your email before logging in. Check your inbox or request a new link.",
@@ -66,7 +65,6 @@ export const loginUser = async ({ email, password }) => {
 	return { user, token: issueAuthToken(user) };
 };
 
-/** Completes a Google sign-in: trades the one-time code from the redirect for a session. */
 export const signInWithLoginCode = async (code) => {
 	const userId = await redeemLoginCode(code);
 	const user = userId ? await User.findById(userId) : null;
@@ -98,7 +96,7 @@ export const forgotPassword = async (email) => {
 	const hashed = sha256(rawToken);
 
 	user.resetPasswordToken = hashed;
-	user.resetPasswordExpires = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+	user.resetPasswordExpires = new Date(Date.now() + 60 * 60 * 1000);
 	await user.save();
 
 	const resetUrl = `${env.APP_URL}/reset-password?token=${rawToken}&email=${encodeURIComponent(email)}`;
@@ -132,12 +130,12 @@ export const verifyEmail = async ({ email, token }) => {
 export const resendVerification = async (email) => {
 	const user = await User.findOne({ email });
 
-	// Always return same message to prevent enumeration
+	// Same message either way, to prevent account enumeration.
 	if (!user || user.provider !== "local" || user.isEmailVerified === true) {
 		return { message: "If your account exists and is unverified, a new link has been sent." };
 	}
 
-	// Rate limit: don't resend if a fresh token (>23h remaining) already exists
+	// More than 23h left on a 24h token means one was sent within the last hour.
 	const remainingMs = user.emailVerificationExpires - Date.now();
 	if (remainingMs > 23 * 60 * 60 * 1000) {
 		return {

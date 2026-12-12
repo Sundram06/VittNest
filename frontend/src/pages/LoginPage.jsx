@@ -45,9 +45,8 @@ export default function LoginPage() {
 	}, [searchParams, setSearchParams]);
 
 	useEffect(() => {
-		// Only clear the logout message if it was already shown once
 		if (logoutMessage) {
-			// Use a sessionStorage flag to track if we just landed here from logout/session expiry
+			// The flag marks the first visit after logout or expiry: keep the message once, then clear it.
 			const justLoggedOut = sessionStorage.getItem("justLoggedOut");
 			if (justLoggedOut) {
 				sessionStorage.removeItem("justLoggedOut");
@@ -183,7 +182,6 @@ export default function LoginPage() {
 							Sign In
 						</Button>
 
-						{/* --- OAUTH BUTTONS START HERE --- */}
 						<Box display="flex" flexDirection="column" mt={3} gap={1}>
 							<Button
 								fullWidth
@@ -196,7 +194,6 @@ export default function LoginPage() {
 								Continue with Google
 							</Button>
 						</Box>
-						{/* --- OAUTH BUTTONS END HERE --- */}
 
 						<Box display="flex" justifyContent="space-between" mt={2}>
 							<Link
@@ -232,5 +229,3 @@ export default function LoginPage() {
 		</Box>
 	);
 }
-
-//google auth and dev prod url

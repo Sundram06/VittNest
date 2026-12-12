@@ -10,13 +10,12 @@ const historySchema = new Schema({
 	stockId: { type: Schema.Types.ObjectId, ref: "Stock" },
 	userId: { type: Schema.Types.ObjectId, ref: "User" },
 	date: { type: Date, default: Date.now },
-	// Sell caches. Rebuilt from SellEvent by every ledger replay; never edit
-	// them directly. Kept so the frontend and list endpoints read them unchanged.
+	// Caches rebuilt from SellEvent by every ledger replay; never write them directly.
 	dateSold: Date,
 	quantitySold: Number,
 	sellingPrice: Number,
 	pnl: Number,
-	// Provenance, for import dedupe and undo. All optional; manual rows omit them.
+	// For import dedupe and undo; manual rows omit them.
 	source: { type: String, default: "MANUAL" },
 	externalTradeId: String,
 	externalOrderId: String,

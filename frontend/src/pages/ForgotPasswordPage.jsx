@@ -12,7 +12,6 @@ export default function ForgotPasswordPage() {
 	const [sending, setSending] = useState(false);
 
 	useEffect(() => {
-		// If email is passed as a query param, prefill it
 		const params = new URLSearchParams(window.location.search);
 		const emailParam = params.get("email");
 		if (emailParam) setEmail(emailParam);

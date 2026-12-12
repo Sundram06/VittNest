@@ -15,20 +15,8 @@ const keyByEmail = (req) => {
 
 const KEY_GENERATORS = { ip: keyByIp, email: keyByEmail, user: keyByUser };
 
-/**
- * Builds a rate limiter for one route. Over the limit, the request fails with
- * 429 and code RATE_LIMITED through the normal error handler.
- *
- * Counts are in memory, per process. Behind a proxy, TRUST_PROXY must be set
- * or every visitor shares the proxy's address and its per-IP budget.
- *
- * @param {object} options
- * @param {number} options.windowMinutes
- * @param {number} options.limit                     requests allowed per window
- * @param {"ip"|"email"|"user"} [options.by="ip"]
- * @param {boolean} [options.countFailuresOnly=false] successful (2xx/3xx) requests are not counted
- * @param {(req) => boolean} [options.skip] requests it returns true for are neither counted nor limited
- */
+// Counts are in memory, per process. Behind a proxy, TRUST_PROXY must be set
+// or every visitor shares the proxy's address and its per-IP budget.
 export const rateLimit = ({ windowMinutes, limit, by = "ip", countFailuresOnly = false, skip }) =>
 	expressRateLimit({
 		windowMs: windowMinutes * 60 * 1000,

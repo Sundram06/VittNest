@@ -1,14 +1,12 @@
 import { z } from "zod";
 import { FileFormatError, normalizeSymbol } from "../file-format.mjs";
 
-// Reads a VittNest backup (what GET /api/export/json writes) into
-// CanonicalTrade[]. Allocations and summaries in the file are ignored: they are
-// derived values, and the import recomputes them.
+// Allocations and summaries in the backup are ignored; the import recomputes them.
 
 export const SCHEMA_VERSION = 1;
 export const APP_ID = "vittnest";
 
-// Accepts full ISO timestamps (what we export) and bare YYYY-MM-DD dates.
+// Accepts full ISO timestamps (what export writes) and bare YYYY-MM-DD dates.
 const dateField = z
 	.string()
 	.trim()

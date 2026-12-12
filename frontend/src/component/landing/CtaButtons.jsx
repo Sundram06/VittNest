@@ -14,7 +14,6 @@ const buttonText = {
 	borderRadius: "0.5rem",
 };
 
-/** "Get started free" and, optionally, "Sign in". */
 export default function CtaButtons({ showSignIn = true }) {
 	const navigate = useNavigate();
 	const { teal, textPrimary, glassPanel } = useLandingTokens();

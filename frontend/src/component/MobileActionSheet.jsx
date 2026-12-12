@@ -17,10 +17,6 @@ import useExportDownload, { EXPORT_ITEMS } from "../hooks/useExportDownload";
 const groupLabelSx = { px: 2.5, pt: 1.5, pb: 0.5, fontSize: "0.75rem", fontWeight: 600, color: "text.secondary" };
 const rowSx = { px: 2.5, py: 1.25, minHeight: 56 };
 
-/**
- * Bottom sheet behind the mobile Add button: add a stock, restore a backup,
- * or download one of the exports.
- */
 export default function MobileActionSheet({ open, onOpen, onClose, onAddStock }) {
 	const navigate = useNavigate();
 	const { busy, download, toast } = useExportDownload();

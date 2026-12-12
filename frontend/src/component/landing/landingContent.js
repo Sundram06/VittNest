@@ -17,7 +17,6 @@ export const HERO = {
 	trustLine: "No broker login. VittNest can't place orders or move your money.",
 };
 
-// One worked example: two buys at different prices, then a partial sell.
 export const FIFO_EXAMPLE = {
 	trades: [
 		{ side: "Buy", when: "January", quantity: 10, price: 1000 },

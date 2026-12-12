@@ -1,9 +1,7 @@
 import { fetchStocks } from "./stocks.mjs";
 import { fetchStockHistoryById } from "./history.mjs";
 
-// One definition per dashboard query, shared by the components that read them
-// and by the prefetch at sign-in, so a prefetched result is reused rather than
-// fetched again.
+// Shared by the components and the sign-in prefetch, so a prefetched result is reused.
 const shared = {
 	staleTime: 60 * 1000,
 	gcTime: 5 * 60 * 1000,

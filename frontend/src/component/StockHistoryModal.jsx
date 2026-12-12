@@ -24,9 +24,8 @@ import { dateFormatter } from "../util/util.mjs";
 import { useMarketPrices } from "../context/MarketDataContext";
 import { rupee as sharedRupee } from "../util/format.mjs";
 
-// ─── Formatters ───────────────────────────────────────────────────────────────
 const fmtDate = (d) => {
-	if (!d) return "—";
+	if (!d) return "–";
 	return new Date(d).toLocaleDateString("en-IN", {
 		day: "2-digit",
 		month: "short",
@@ -36,7 +35,6 @@ const fmtDate = (d) => {
 
 const rupee = (n, dec = 0) => sharedRupee(n, { decimals: dec, absolute: true });
 
-// ─── Compute totals ───────────────────────────────────────────────────────────
 function computeHistoryTotals(historyRows) {
 	let totalBoughtQty = 0;
 	let totalSoldQty = 0;
@@ -89,7 +87,6 @@ function computeHistoryTotals(historyRows) {
 	};
 }
 
-// ─── Lot status helpers ───────────────────────────────────────────────────────
 function getLotStatus(row) {
 	const soldQty = row.quantitySold || 0;
 	const buyQty = row.quantity || 0;
@@ -100,7 +97,7 @@ function getLotStatus(row) {
 
 function LotStatusBadge({ status }) {
 	const theme = useTheme();
-	if (status === "SOLD") return null; // sold rows just dim, no badge
+	if (status === "SOLD") return null;
 
 	const styles = {
 		HOLDING: {
@@ -140,7 +137,6 @@ function LotStatusBadge({ status }) {
 	);
 }
 
-// ─── ACTIVE / EXITED header badge ─────────────────────────────────────────────
 function StockStatusBadge({ isActive }) {
 	const theme = useTheme();
 	return (
@@ -171,7 +167,6 @@ function StockStatusBadge({ isActive }) {
 	);
 }
 
-// ─── Pinned 4-metric footer ───────────────────────────────────────────────────
 function HistoryFooter({ totals, unrealizedPnL }) {
 	const theme = useTheme();
 	const green = theme.palette.success.main;
@@ -192,21 +187,21 @@ function HistoryFooter({ totals, unrealizedPnL }) {
 		},
 		{
 			label: "Total Sold",
-			value: totals.totalSoldQty > 0 ? `${totals.totalSoldQty} units` : "—",
+			value: totals.totalSoldQty > 0 ? `${totals.totalSoldQty} units` : "–",
 			color: "text.primary",
 		},
 		{
 			label: "Realized P&L",
 			value: totals.totalSoldQty > 0
 				? `${totals.totalSoldPL >= 0 ? "+" : "−"}${rupee(totals.totalSoldPL)}`
-				: "—",
+				: "–",
 			color: totals.totalSoldQty > 0 ? realizedColor : "text.disabled",
 		},
 		{
 			label: "Unrealized P&L",
 			value: unrealizedPnL != null && totals.totalUnsoldQty > 0
 				? `${unrealizedPnL >= 0 ? "+" : "−"}${rupee(unrealizedPnL)}`
-				: "—",
+				: "–",
 			color: totals.totalUnsoldQty > 0 ? unrealizedColor : "text.disabled",
 		},
 	];
@@ -255,7 +250,6 @@ function HistoryFooter({ totals, unrealizedPnL }) {
 	);
 }
 
-// ─── Mobile: individual lot card ─────────────────────────────────────────────
 function LotCard({ lot, index }) {
 	const theme = useTheme();
 	const green = theme.palette.success.main;
@@ -295,7 +289,6 @@ function LotCard({ lot, index }) {
 				opacity: status === "SOLD" ? 0.7 : 1,
 			}}
 		>
-			{/* Lot header */}
 			<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 0.5 }}>
 				<Typography
 					sx={{
@@ -315,7 +308,6 @@ function LotCard({ lot, index }) {
 				</Box>
 			</Box>
 
-			{/* Buy row */}
 			<Box sx={{ display: "flex", alignItems: "center", gap: 0.6 }}>
 				<ArrowDownwardIcon sx={{ fontSize: "0.65rem", color: "text.disabled", flexShrink: 0 }} />
 				<Typography sx={{ fontSize: "0.7rem", color: "text.secondary", flex: 1, lineHeight: 1.45 }}>
@@ -327,7 +319,6 @@ function LotCard({ lot, index }) {
 				</Typography>
 			</Box>
 
-			{/* Sell row */}
 			{soldQty > 0 && (
 				<Box sx={{ display: "flex", alignItems: "center", gap: 0.6, mt: 0.3 }}>
 					<ArrowUpwardIcon sx={{ fontSize: "0.65rem", color: pnlColor, flexShrink: 0 }} />
@@ -340,7 +331,6 @@ function LotCard({ lot, index }) {
 				</Box>
 			)}
 
-			{/* Still held note for partial */}
 			{status === "PARTIAL" && (
 				<Typography sx={{ fontSize: "0.63rem", color: "text.disabled", mt: 0.3, pl: "18px" }}>
 					{unsoldQty} shares still held
@@ -350,7 +340,6 @@ function LotCard({ lot, index }) {
 	);
 }
 
-// ─── Mobile: 4-metric summary footer ─────────────────────────────────────────
 function MobileFooter({ totals, unrealizedPnL }) {
 	const theme = useTheme();
 	const green = theme.palette.success.main;
@@ -373,19 +362,19 @@ function MobileFooter({ totals, unrealizedPnL }) {
 			>
 				{[
 					{ label: "Total Bought", value: `${totals.totalBoughtQty} units`, color: "text.primary" },
-					{ label: "Total Sold", value: totals.totalSoldQty > 0 ? `${totals.totalSoldQty} units` : "—", color: "text.primary" },
+					{ label: "Total Sold", value: totals.totalSoldQty > 0 ? `${totals.totalSoldQty} units` : "–", color: "text.primary" },
 					{
 						label: "Realized P&L",
 						value: totals.totalSoldQty > 0
 							? `${totals.totalSoldPL >= 0 ? "+" : "−"}${rupee(totals.totalSoldPL)}`
-							: "—",
+							: "–",
 						color: totals.totalSoldQty > 0 ? realizedColor : "text.disabled",
 					},
 					{
 						label: "Unrealized P&L",
 						value: unrealizedPnL != null && totals.totalUnsoldQty > 0
 							? `${unrealizedPnL >= 0 ? "+" : "−"}${rupee(unrealizedPnL)}`
-							: "—",
+							: "–",
 						color: totals.totalUnsoldQty > 0 ? unrealizedColor : "text.disabled",
 					},
 				].map((m, i) => (
@@ -412,7 +401,6 @@ function MobileFooter({ totals, unrealizedPnL }) {
 	);
 }
 
-// ─── Desktop table header cell sx ────────────────────────────────────────────
 const hcSx = {
 	fontWeight: 700,
 	whiteSpace: "nowrap",
@@ -440,13 +428,12 @@ const dateSx = {
 	py: 1.1,
 };
 
-// ─── Main component ───────────────────────────────────────────────────────────
 export default function StockHistoryModal({ open, onClose, stock, stockName, history }) {
 	const { ltpMap } = useMarketPrices();
 	const theme = useTheme();
 	const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
-	// Ascending sort (oldest first = FIFO order)
+	// Oldest first: the FIFO order.
 	const sortedHistory = useMemo(
 		() => history.slice().sort((a, b) => new Date(a.date) - new Date(b.date)),
 		[history],
@@ -456,7 +443,6 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 
 	const isActive = (stock?.quantity ?? 0) > 0;
 
-	// Unrealized P&L = (LTP - avgBuyPrice) × unsold qty
 	const ltp = ltpMap?.[stockName]?.ltp ?? null;
 	const unrealizedPnL = useMemo(() => {
 		if (ltp == null || totals.totalUnsoldQty === 0 || totals.avgBuyPrice == null) return null;
@@ -475,7 +461,6 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 		return false;
 	}, [history]);
 
-	// ── Mobile ────────────────────────────────────────────────────────────────
 	if (isMobile) {
 		return (
 			<SwipeableDrawer
@@ -493,12 +478,10 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 					},
 				}}
 			>
-				{/* Drag handle */}
 				<Box sx={{ display: "flex", justifyContent: "center", pt: 1.5, pb: 0.5, flexShrink: 0 }}>
 					<Box sx={{ width: 36, height: 4, borderRadius: 2, bgcolor: "divider" }} />
 				</Box>
 
-				{/* Header */}
 				<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", px: 2, pt: 0.5, pb: 1, flexShrink: 0 }}>
 					<Box>
 						<Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 0.25 }}>
@@ -519,12 +502,11 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 				{hasSameDateLots && (
 					<Box sx={{ px: 2, py: 0.75, bgcolor: "action.hover", flexShrink: 0 }}>
 						<Typography sx={{ fontSize: "0.65rem", color: "text.secondary", lineHeight: 1.4 }}>
-							Multiple lots on the same day — shares are distributed proportionally during a sell.
+							Multiple lots on the same day: shares are distributed proportionally during a sell.
 						</Typography>
 					</Box>
 				)}
 
-				{/* Lot cards — scrollable */}
 				<Box sx={{ flex: 1, overflowY: "auto" }}>
 					{sortedHistory.length === 0 ? (
 						<Box sx={{ py: 4, textAlign: "center" }}>
@@ -545,7 +527,6 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 		);
 	}
 
-	// ── Desktop ───────────────────────────────────────────────────────────────
 	return (
 		<Modal open={open} onClose={onClose}>
 			<Box
@@ -566,7 +547,6 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 					overflow: "hidden",
 				}}
 			>
-				{/* ── Modal header ─────────────────────────────────────── */}
 				<Box
 					sx={{
 						display: "flex",
@@ -602,7 +582,6 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 					</IconButton>
 				</Box>
 
-				{/* Same-date lots notice */}
 				{hasSameDateLots && (
 					<Box
 						sx={{
@@ -614,12 +593,11 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 						}}
 					>
 						<Typography variant="caption" color="text.secondary">
-							Multiple lots purchased on the same day — shares are distributed proportionally across those lots during a sell.
+							Multiple lots purchased on the same day: shares are distributed proportionally across those lots during a sell.
 						</Typography>
 					</Box>
 				)}
 
-				{/* ── Table ────────────────────────────────────────────── */}
 				<TableContainer sx={{ flex: 1, overflow: "auto" }}>
 					<Table size="small" stickyHeader>
 						<TableHead>
@@ -656,7 +634,6 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 											"&:hover": { bgcolor: "action.hover" },
 										}}
 									>
-										{/* Lot # */}
 										<TableCell sx={{ ...dateSx, pl: { xs: 2, sm: 3 } }}>
 											<Typography
 												sx={{
@@ -671,10 +648,8 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 											</Typography>
 										</TableCell>
 
-										{/* Buy Date */}
 										<TableCell sx={dateSx}>{dateFormatter(row.date)}</TableCell>
 
-										{/* Qty — shows `soldQty/totalQty` for partial */}
 										<TableCell sx={numSx}>
 											{status === "PARTIAL"
 												? <Typography component="span" sx={{ fontSize: "0.82rem", fontVariantNumeric: "tabular-nums" }}>
@@ -685,29 +660,24 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 											}
 										</TableCell>
 
-										{/* Buy Price */}
 										<TableCell sx={numSx}>
-											{row.avgPrice !== undefined ? `₹${parseFloat(row.avgPrice).toFixed(2)}` : "—"}
+											{row.avgPrice !== undefined ? `₹${parseFloat(row.avgPrice).toFixed(2)}` : "–"}
 										</TableCell>
 
-										{/* Cost */}
 										<TableCell sx={numSx}>
-											{row.avgPrice !== undefined ? rupee(buyQty * row.avgPrice) : "—"}
+											{row.avgPrice !== undefined ? rupee(buyQty * row.avgPrice) : "–"}
 										</TableCell>
 
-										{/* Sell Date */}
 										<TableCell sx={dateSx}>
-											{row.dateSold ? dateFormatter(row.dateSold) : "—"}
+											{row.dateSold ? dateFormatter(row.dateSold) : "–"}
 										</TableCell>
 
-										{/* Sell Price */}
 										<TableCell sx={numSx}>
 											{row.sellingPrice !== undefined && soldQty > 0
 												? `₹${parseFloat(row.sellingPrice).toFixed(2)}`
-												: "—"}
+												: "–"}
 										</TableCell>
 
-										{/* P&L */}
 										<TableCell
 											sx={{
 												...numSx,
@@ -717,10 +687,9 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 										>
 											{row.pnl != null && soldQty > 0
 												? `${row.pnl >= 0 ? "+" : "−"}${rupee(row.pnl)}`
-												: "—"}
+												: "–"}
 										</TableCell>
 
-										{/* Status badge */}
 										<TableCell sx={{ ...dateSx, textAlign: "center" }}>
 											<LotStatusBadge status={status} />
 										</TableCell>
@@ -731,7 +700,6 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 					</Table>
 				</TableContainer>
 
-				{/* ── Pinned footer ─────────────────────────────────────── */}
 				<HistoryFooter totals={totals} unrealizedPnL={unrealizedPnL} />
 			</Box>
 		</Modal>

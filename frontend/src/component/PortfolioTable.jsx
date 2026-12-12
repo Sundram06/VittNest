@@ -43,14 +43,12 @@ export default function PortfolioTable({
 		setDeleteModalOpen,
 	});
 
-	// Initialize actionType when dialog opens from top "Add Stock" button
 	useEffect(() => {
 		if (addOpen && !stockId) {
 			setActionType("add");
 		}
 	}, [addOpen, stockId]);
 
-	// Reset state when dialog closes
 	useEffect(() => {
 		if (!addOpen) {
 			setActionType("");

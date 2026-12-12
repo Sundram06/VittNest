@@ -1,5 +1,4 @@
-// Export → import round trips and the import pipeline, against a real
-// (in-memory) MongoDB replica set so transactions and undo actually run.
+// Runs against an in-memory replica set so transactions and undo actually run.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import mongoose from "mongoose";
 import { MongoMemoryReplSet } from "mongodb-memory-server-core";
@@ -110,7 +109,6 @@ describe("export → import round trip", () => {
 		expect(batch.stocks.created).toBe(3);
 		expect(await portfolioOf(bob)).toEqual(await portfolioOf(alice));
 
-		// And the restored portfolio exports to the same facts.
 		const again = JSON.parse(await fileOf(bob));
 		const original = JSON.parse(content);
 		const facts = (f) => f.stocks.map(({ stockName, lots, sells, summary }) => ({ stockName, lots, sells, summary }));
@@ -180,7 +178,6 @@ describe("merging into an existing portfolio", () => {
 		await expect(commitImport(bob, { content: file })).rejects.toMatchObject({ statusCode: 409 });
 		expect(await portfolioOf(bob)).toEqual(bobBefore);
 
-		// Choosing "keep" is allowed and writes nothing.
 		const res = await commitImport(bob, { content: file, choices: { SBIN: "keep" } });
 		expect(res.batch).toBeNull();
 	});

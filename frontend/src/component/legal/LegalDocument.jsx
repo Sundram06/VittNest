@@ -3,7 +3,7 @@ import { Link as RouterLink } from "react-router-dom";
 import { Box, Link, Typography } from "@mui/material";
 import useLandingTokens, { FONT_BODY, FONT_DISPLAY, FONT_UI } from "../landing/useLandingTokens";
 
-/** Renders a policy from data: sections of paragraphs and bullet lists. "/contact" in text becomes a link. */
+// "/contact" in the text becomes a link.
 export default function LegalDocument({ title, updated, intro, sections }) {
 	const { teal, textPrimary, textSecondary } = useLandingTokens();
 	const bodySx = { fontFamily: FONT_BODY, fontSize: "1rem", lineHeight: 1.75, color: textSecondary };

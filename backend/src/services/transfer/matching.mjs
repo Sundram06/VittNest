@@ -1,15 +1,7 @@
-// Deciding whether a trade in a file is one the ledger already has.
-//
-// Two rules, picked by the parser:
-//
-// "exact"  a VittNest backup. Both sides came from this database, so the
-//          timestamp, quantity and price match to the millisecond.
-//
-// "day"    a broker tradebook. The same trade typed in by hand sits at
-//          midnight with a rounded price, while the broker records the real
-//          fill time and may split one order into several fills. Matching is
-//          therefore per calendar day, with the broker's fills grouped and the
-//          price allowed to differ slightly.
+// Each parser picks a matching rule.
+// "exact" (VittNest backup): both sides came from this database, so timestamp, quantity and price match.
+// "day" (broker tradebook): a hand-typed trade sits at midnight with a rounded price, and the broker
+// may split one order into several fills, so match per calendar day with fills grouped and a price tolerance.
 
 const PRICE_TOLERANCE = 0.01;
 
@@ -23,6 +15,7 @@ const withinTolerance = (a, b) => {
 	return Math.abs(a - b) / scale <= PRICE_TOLERANCE;
 };
 
+// Counted, not a set: two identical buys in the file against one stored buy leave one new.
 function exactDedupe(fileTrades, storedRows, storedKey) {
 	const counts = new Map();
 	const storedIds = new Set();
@@ -51,11 +44,7 @@ function exactDedupe(fileTrades, storedRows, storedKey) {
 	return { fresh, duplicates, matched: [] };
 }
 
-/**
- * The broker's fills for one order are one trade as far as the user is
- * concerned: they typed "bought 100", the file says 60 + 25 + 15. Group them so
- * the quantities can be compared, keeping the individual fills for writing.
- */
+// The user typed "bought 100" where the broker file has fills of 60 + 25 + 15.
 function groupFills(trades) {
 	const groups = new Map();
 	for (const trade of trades) {
@@ -71,12 +60,8 @@ function groupFills(trades) {
 	});
 }
 
-/**
- * Pairs broker groups against stored rows on the same day. A group matches when
- * one stored row has the same quantity and a price within tolerance. Several
- * candidates on the same day mean the pairing is a guess, so nothing is
- * matched and the trades are treated as new for the preview to resolve.
- */
+// Several candidates on the same day make any pairing a guess, so none is matched
+// and the trades are shown as new for the preview to resolve.
 function dayDedupe(fileTrades, storedRows, storedPrice) {
 	const byDay = new Map();
 	for (const row of storedRows) {
@@ -93,8 +78,7 @@ function dayDedupe(fileTrades, storedRows, storedPrice) {
 	let duplicates = 0;
 
 	for (const group of groupFills(fileTrades)) {
-		// A matched group is stored under one of its fill ids, so recognising
-		// any one of them means the whole order is already in.
+		// A matched group is stored under one of its fill ids, so any one means the whole order is in.
 		if (group.fills.some((f) => f.externalTradeId && storedIds.has(f.externalTradeId))) {
 			duplicates += group.fills.length;
 			continue;
@@ -120,12 +104,6 @@ function dayDedupe(fileTrades, storedRows, storedPrice) {
 	return { fresh, duplicates, matched };
 }
 
-/**
- * Splits file trades into ones the ledger already has, ones that are new, and
- * ones that look like a trade already entered by hand. Counts matter: two
- * identical buys in the file against one stored buy means one of them is
- * still new.
- */
 export function dedupe(fileTrades, storedRows, storedKey, { matching = "exact", storedPrice } = {}) {
 	if (matching === "day") return dayDedupe(fileTrades, storedRows, storedPrice);
 	return exactDedupe(fileTrades, storedRows, storedKey);

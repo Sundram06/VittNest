@@ -1,5 +1,5 @@
-// Frozen copy of listStocksForUser before it was batched (one History query
-// per stock). It is the oracle the batched version must match exactly.
+// Frozen per-stock (one History query each) listStocksForUser: the oracle the
+// batched version must match exactly.
 import mongoose from "mongoose";
 
 export async function legacyListStocksForUser({ Stock, History }, userId) {

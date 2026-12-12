@@ -9,7 +9,6 @@ export default function RootLayout() {
 	const isAuthLoading = useSelector((s) => s.auth.isAuthLoading);
 	const location = useLocation();
 
-	// Pages that manage their own nav/layout — hide the global Header
 	const hideHeader = [
 		"/",
 		"/login",

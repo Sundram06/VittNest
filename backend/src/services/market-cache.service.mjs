@@ -1,7 +1,7 @@
 import { EventEmitter } from "events";
 
 class MarketCacheService extends EventEmitter {
-	#cache = new Map(); // instrumentKey → { ltp, cp, ts }
+	#cache = new Map();
 
 	updateLTP(instrumentKey, data) {
 		this.#cache.set(instrumentKey, {
