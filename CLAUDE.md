@@ -64,7 +64,7 @@ npm run preview    # Preview production build
 
 **Middleware order** (in `app.mjs`): `requestId` → `helmet` → `cors` → `jsonBody` (100 KB; import routes parse their own 5 MB body after authentication, see `middlewares/json-body.mjs`) → `passport` (no sessions) → routes → `notFound` → `errorHandler`. `trust proxy` comes from `TRUST_PROXY`.
 
-**Route files**: `system.routes.mjs`, `auth.routes.mjs`, `stock.routes.mjs`, `history.routes.mjs`, `market.routes.mjs` (instrument search lives here: `GET /api/instruments/search`), `transfer.routes.mjs` (backup/restore, see below), `contact.routes.mjs` (`POST /api/contact`: the public contact form, emailed to `CONTACT_EMAIL` with the sender as reply-to; the address never reaches the browser. Validated first, then limited to 10 per IP and 3 per sender per hour; every field is HTML-escaped with `utils/html.mjs`)
+**Route files**: `system.routes.mjs`, `auth.routes.mjs`, `stock.routes.mjs`, `history.routes.mjs`, `market.routes.mjs` (instrument search lives here: `GET /api/instruments/search`), `transfer.routes.mjs` (backup/restore, see below), `corporate-action.routes.mjs` (`GET/POST /corporate-actions`, `DELETE /corporate-actions/:id`), `contact.routes.mjs` (`POST /api/contact`: the public contact form, emailed to `CONTACT_EMAIL` with the sender as reply-to; the address never reaches the browser. Validated first, then limited to 10 per IP and 3 per sender per hour; every field is HTML-escaped with `utils/html.mjs`)
 
 **Pattern**: Routes → Controllers (thin, only HTTP) → Services (all logic) → Models (Mongoose).
 
@@ -129,7 +129,7 @@ Sells are their own records: one `SellEvent` per sale (`date, quantity, price, s
 - `ledger.service.mjs`: `loadLedger` (derives SellEvents from legacy History caches for stocks with none, source `MIGRATED_DERIVED`), `persistReplay`, `rebuildStockLedger`, `addLotAndRebuild`, `recordSell`, `withTransaction`. Every write path runs inside a Mongo transaction (Atlas replica set).
 - A sale is validated by replaying the whole ledger with it added, so a backdated sell that would starve a later sale is rejected (400). A stock whose stored history can't be replayed (legacy sale dated before its purchase) returns 409 on sell or add-lot.
 - Migration: `npm run migrate:sell-events` (dry run) / `-- --apply` (writes a JSON backup to `backend/backups/` first).
-- Splits and bonuses are `CorporateAction` records (`exDate, ratioFrom, ratioTo`: `ratioFrom` shares held before the ex-date become `ratioTo`; a 1:1 bonus is 1 → 2). `replayLedger` applies each at its ex-date, scaling only lots dated before it, so a sale before the split keeps its allocations and P&L. Trades on the ex-date are post-split. History and SellEvent rows stay as entered; a lot touched by an action gets `splitFactor`, and its `quantitySold`/`sellingPrice` caches are then in post-action units (`quantity × splitFactor` at `avgPrice / splitFactor`). `corporate-action.service.mjs` records and removes them inside a transaction, refusing a change that starves a sale or leaves a lot with a fraction of a share. They go with their stock, all stocks, the user, and orphan cleanup; import replace and undo leave them. No routes or screens yet, and the backup file does not carry them yet.
+- Splits and bonuses are `CorporateAction` records (`exDate, ratioFrom, ratioTo`: `ratioFrom` shares held before the ex-date become `ratioTo`; a 1:1 bonus is 1 → 2). `replayLedger` applies each at its ex-date, scaling only lots dated before it, so a sale before the split keeps its allocations and P&L. Trades on the ex-date are post-split. History and SellEvent rows stay as entered; a lot touched by an action gets `splitFactor`, and its `quantitySold`/`sellingPrice` caches are then in post-action units (`quantity × splitFactor` at `avgPrice / splitFactor`). `corporate-action.service.mjs` records and removes them inside a transaction, refusing a change that starves a sale or leaves a lot with a fraction of a share. They go with their stock, all stocks, the user, and orphan cleanup; import replace and undo leave them. The API takes whole-number ratios that increase the share count and refuses a future ex-date.
 
 ### Backup, restore and exports (`transfer.routes.mjs`)
 
@@ -308,6 +308,7 @@ Backend tests live in `backend/tests/` (`unit/`, `integration/`). Run with Vites
 - `ledger-service.test.mjs`: service tests against in-memory Mongo replica set (mongodb-memory-server)
 - `ledger-actions.test.mjs`: replay with splits and bonuses (earlier sales unchanged, ex-date boundary, compounding)
 - `corporate-action.test.mjs`: recording and removing splits, fractional and starved-sale refusals, cascades
+- `corporate-action-routes.test.mjs`: auth, validation and status codes of the split routes
 - `auth-validation.test.mjs`: 400 responses for invalid auth inputs
 - `auth-security.test.mjs`: no secrets in user responses, one login answer, rate limits, logout and reset revocation, algorithm pinning, Google code exchange
 - `http-security.test.mjs`: security headers, body limits, removed Upstox login routes

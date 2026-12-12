@@ -87,5 +87,4 @@ export async function deleteCorporateAction(userId, actionId) {
 	return outcome;
 }
 
-export const listCorporateActions = (userId, stockId) =>
-	CorporateAction.find({ userId, stockId }).sort({ exDate: 1, _id: 1 });
+export const listCorporateActions = (userId) => CorporateAction.find({ userId }).sort({ exDate: 1, _id: 1 });
