@@ -31,6 +31,7 @@ Extract/rebuild instruments list from raw Upstox data:
 ```bash
 npm run extract:instruments   # Reads complete.json → writes assets/instruments.json
 npm run env:check             # Validate required env vars are present
+npm run sync:instruments      # Dry run of the daily instrument sync; -- --apply writes after a backup
 ```
 
 ### Frontend (`/frontend`)
@@ -54,13 +55,14 @@ npm run preview    # Preview production build
 
 **Startup sequence** (`server.mjs`):
 1. `connectMongo()`: MongoDB connection
-2. `extractData()`: Rebuilds `assets/instruments.json` from `assets/complete.json`
-3. `createApp()`: Express app with middleware + routes
-4. `initInternalWebSocket(httpServer)`: WebSocket server at `/ws/market-data`
-5. `httpServer.listen(PORT)`
-6. `subscriptionService.syncFromDB()`: loads active instrument keys from DB
-7. `fetchAndCacheLTP(keys)`: seeds last-known prices via REST (works when market is closed)
-8. `connectUpstox()`: opens Upstox WebSocket V3, subscribes to all active keys
+2. `extractData()`: Rebuilds `assets/instruments.json` from `assets/complete.json` (the stale fallback list)
+3. `refreshFromUpstox()`: downloads Upstox's current NSE list; if that worked, `syncStocks()` brings stored stocks in line with it (see Instruments below). Both repeat daily.
+4. `createApp()`: Express app with middleware + routes
+5. `initInternalWebSocket(httpServer)`: WebSocket server at `/ws/market-data`
+6. `httpServer.listen(PORT)`
+7. `subscriptionService.syncFromDB()`: loads active instrument keys from DB
+8. `fetchAndCacheLTP(keys)`: seeds last-known prices via REST (works when market is closed)
+9. `connectUpstox()`: opens Upstox WebSocket V3, subscribes to all active keys
 
 **Middleware order** (in `app.mjs`): `requestId` → `helmet` → `cors` → `jsonBody` (100 KB; import routes parse their own 5 MB body after authentication, see `middlewares/json-body.mjs`) → `passport` (no sessions) → routes → `notFound` → `errorHandler`. `trust proxy` comes from `TRUST_PROXY`.
 
@@ -217,15 +219,17 @@ Adding a lot to an existing stock (`history.service.createHistory`, or `stock.se
 - **Tests.** `src/test/render.jsx` renders a component with store, query client, theme and router. Scope queries with `within(...)`: a symbol appears in both the summary cards and the table.
 - **Not settled yet:** PropTypes are declared in 8 components and disabled in 12; hooks are split between `.js` and `.jsx`; `component/` is singular while `pages/` is plural.
 
-### Instrument Token Mapping (transitional)
+### Instruments and stock identity
 
-`assets/instruments.json` maps symbols to Upstox instrument keys:
-```json
-{ "trading_symbol": "INFY", "instrument_key": "NSE_EQ|INE009A01021", "exchange": "NSE", ... }
-```
-`trading_symbol` matches `Stock.stockName`. Used by `subscription.service.mjs` for stocks without `instrumentKey`, and by instrument search when Upstox's search API fails. The file is built from the bundled `assets/complete.json`, a snapshot that goes stale: when a company's ISIN changes (usually a split or face-value change), Upstox prices only the new key, and a stock still on the old key gets no LTP.
+`instrument-master.service.mjs` holds Upstox's NSE equity list in memory: downloaded from `assets.upstox.com/.../NSE.json.gz` (2 MB, no auth) at startup and daily, with the bundled `assets/instruments.json` as a stale fallback (no tokens; it never overrules a stored key).
 
-Indian equity ISINs read `IN` + issuer type (`E` = company) + 4-character issuer code + 2-digit security type (`01` = equity share) + 2-digit serial + check digit. A split bumps the serial (`INE814H01011` → `INE814H01029`); the issuer code stays the same. The issuer code alone is not unique to a stock: a company's bonds and debentures share it under other security types.
+A stock is matched to its current listing by, in order: `exchangeToken` (NSE's token), its stored key, the single live share of the same issuer, then its symbol. The token is the identity because it survives both kinds of change: comparing the September 2025 and December 2026 lists, it stayed the same through all 57 ISIN changes and 55 renames. Indian equity ISINs read `INE` + 4-character issuer + 2-digit security type (`01` = equity) + 2-digit serial + check digit; a split or face-value change keeps issuer and type and raises the serial (`INE814H01011` → `INE814H01029`). Issuer + type is unique among live NSE shares except one company's DVR.
+
+`instrument-sync.service.mjs` `syncStocks()` runs after each successful download (and from `npm run sync:instruments`). For every stock it fills in the token, replaces a stale `instrumentKey` (Upstox returns no price for a retired ISIN), follows a rename (old symbol kept in `aliases`, so imports still match it; skipped if the user already has a stock under the new name), and sets `isinChange` when a holding's ISIN moved to a higher serial of the same issuer, unless a split is already recorded since its first buy.
+
+A stock with `isinChange` is a likely split: adds and sales answer 409 `SPLIT_CHECK_NEEDED`; the dashboard lists it, its row shows SPLIT? with add and sell disabled and no price or P&L (it would show a false loss), and its history offers "Record split" or "No split" (`POST /stocks/:id/no-split`). Recording any split clears the flag.
+
+Upstox's `/v2/instruments/search` is a fuzzy text search (autocomplete only; it can't look up a token). Zerodha's public `api.kite.trade/instruments` has the same tokens but no ISIN, so it can't build Upstox keys.
 
 ---
 
@@ -245,12 +249,11 @@ Indian equity ISINs read `IN` + issuer type (`E` = company) + 4-character issuer
 - Charges (brokerage, STT) are out of scope: manual entries have none, so mixing them would make realised P&L part net, part gross.
 - Trades imported this way carry `externalTradeId`, so re-imports match exactly and the fuzzy rule runs only once per trade.
 
-**Live instrument list (fix A): built, on branch `feat/live-instrument-list`, not merged.** Downloads Upstox's current NSE instrument file at startup and daily (`instrument-master.service.mjs`), and replaces a stored key only when the live list no longer has it. Includes `npm run fix:instrument-keys` to repair stored keys. Held until split handling lands: once a split stock gets a live price, its pre-split lots would show a false loss.
-
-**Split and bonus handling (fix B): designed, not built.**
-- Detect from an ISIN change, or from the purchase price against Upstox's split-adjusted candles; suggest a ratio; the user confirms. Never apply silently.
-- Store a corporate-action event the ledger replays. History rows stay as entered; the UI shows split-adjusted quantity and price.
-- First test: a lot bought, partly sold, then split; the earlier sale's pnl and allocations must not change. The legacy FIFO oracle cannot validate splits.
+**Splits, bonuses and the live instrument list: built.** See FIFO Ledger, Splits and Instruments above. Still open:
+- Bonus issues keep the ISIN, so they are never flagged. Planned: compare the purchase price with Upstox's split-adjusted candles and show a hint (banner only, never a block).
+- Demergers: the listed entity keeps the token (TATAMOTORS became TMPV), but shares of the new company (TMCV) must be added by hand.
+- A stock saved without any instrument key is matched by symbol only and never flagged.
+- Live prices come over `wsfeeder-api.upstox.com`; REST LTP covers it when the socket is down.
 
 ---
 
@@ -258,7 +261,7 @@ Indian equity ISINs read `IN` + issuer type (`E` = company) + 4-character issuer
 
 - **Email sender**: Gmail SMTP via personal `GMAIL_USER`; needs dedicated account or Resend + custom domain for production. All mail goes through `sendEmail` in `utils/email.mjs`; without credentials nothing is sent, and the link is logged only outside production.
 - **Caches** (`utils/ttl-cache.mjs`) are in memory per process and capped: 500 search queries, 200 price-history series.
-- **Stale instrument keys**: a stock whose ISIN changed after it was added (e.g. ADANIPOWER after its split) shows no LTP. Adding another lot does not repair it: the stored `instrumentKey` is only set when the stock is first created. Fix A (above) resolves it.
+- **Instrument list**: if Upstox's download fails, the bundled list is used and stored keys are left alone until the next successful refresh.
 - **Upstox account must be active**: if Upstox segments deactivate (error `UDAPI100058`), WS feed 401s while REST LTP still works. Reactivate from Upstox app.
 
 ---
@@ -308,6 +311,8 @@ Backend tests live in `backend/tests/` (`unit/`, `integration/`). Run with Vites
 - `transfer-routes.test.mjs`: download headers, 413 on oversized upload, undo routing
 - `list-stocks.test.mjs`: batched holdings list matches the per-stock oracle on 20 random portfolios and issues one History query
 - `ledger-service.test.mjs`: service tests against in-memory Mongo replica set (mongodb-memory-server)
+- `instrument-master.test.mjs`: list filtering, ISIN issuer code, lookup by token, key, issuer and symbol
+- `instrument-sync.test.mjs`: daily sync (keys, tokens, renames, split flag), blocked adds and sales, clearing the flag, imports under an old symbol
 - `ledger-actions.test.mjs`: replay with splits and bonuses (earlier sales unchanged, ex-date boundary, compounding)
 - `corporate-action.test.mjs`: recording and removing splits, fractional and starved-sale refusals, cascades
 - `split-backup.test.mjs`: splits in export, restore, merge, replace and undo
