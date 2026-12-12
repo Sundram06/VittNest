@@ -1,6 +1,6 @@
 import PropTypes from "prop-types";
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
 	Alert,
 	Box,
@@ -19,12 +19,8 @@ import {
 import { alpha } from "@mui/material/styles";
 import CloseIcon from "@mui/icons-material/Close";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
-import { queryClient } from "../util/api/queryClient.mjs";
 import { deleteCorporateAction, recordCorporateAction } from "../util/api/corporateActions.mjs";
 import { actionRatioLabel, describeAction, toStoredRatio } from "../util/splits.mjs";
-
-const refresh = () =>
-	["stocks", "history", "corporateActions"].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -107,8 +103,11 @@ RecordedAction.propTypes = {
 	disabled: PropTypes.bool,
 };
 
-export default function SplitDialog({ open, onClose, stockId, stockName, actions }) {
+export default function SplitDialog({ open, onClose, stockId, stockName, actions, isinChange }) {
 	const theme = useTheme();
+	const queryClient = useQueryClient();
+	const refresh = () =>
+		["stocks", "history", "corporateActions"].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
 	const [form, setForm] = useState(blankForm);
 	const [error, setError] = useState(null);
 
@@ -182,6 +181,13 @@ export default function SplitDialog({ open, onClose, stockId, stockName, actions
 							))}
 						</Box>
 					</Box>
+				)}
+
+				{isinChange && (
+					<Alert severity="info" sx={{ mb: 2, fontSize: "0.75rem" }}>
+						Its ISIN changed from {isinChange.fromIsin} to {isinChange.toIsin}. Enter the ratio and ex-date
+						from the company&apos;s announcement; NSE lists them under corporate actions.
+					</Alert>
 				)}
 
 				<Typography sx={sectionLabelSx}>{actions.length ? "Add another" : "Add a split or bonus"}</Typography>
@@ -285,4 +291,5 @@ SplitDialog.propTypes = {
 	stockId: PropTypes.string,
 	stockName: PropTypes.string.isRequired,
 	actions: PropTypes.array.isRequired,
+	isinChange: PropTypes.shape({ fromIsin: PropTypes.string, toIsin: PropTypes.string }),
 };

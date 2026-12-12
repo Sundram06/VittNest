@@ -10,3 +10,6 @@ export const deleteStock = (stockId) =>
 
 export const deleteAllStocks = () =>
 	apiJson("/stocks", { method: "DELETE", fallback: "Failed to delete all stocks and history" });
+
+export const confirmNoSplit = (stockId) =>
+	apiJson(`/stocks/${stockId}/no-split`, { method: "POST", fallback: "Unable to update the stock" });

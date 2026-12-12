@@ -25,3 +25,6 @@ export const describeAction = (action) => `${actionRatioLabel(action)} on ${shor
 export function toStoredRatio(type, first, second) {
 	return type === "BONUS" ? { ratioFrom: second, ratioTo: first + second } : { ratioFrom: first, ratioTo: second };
 }
+
+// Set by the server when the stock's ISIN moved to a newer one of the same issuer.
+export const needsSplitCheck = (stock) => Boolean(stock?.isinChange);

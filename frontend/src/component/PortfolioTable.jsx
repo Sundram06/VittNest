@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, Suspense } from "react";
 import { Typography } from "@mui/material";
 import PortfolioViewSwitch from "./PortfolioViewSwitch";
+import { SplitCheckSummary } from "./SplitCheck";
 import EmptyPortfolio from "./EmptyPortfolio";
 import AddStock from "./AddStock";
 import StockHistoryModal from "./StockHistoryModal";
@@ -155,17 +156,20 @@ export default function PortfolioTable({
 			{stocks.length === 0 ? (
 				<EmptyPortfolio onAddStock={() => setAddOpen(true)} />
 			) : (
-				<PortfolioViewSwitch
-					stocks={filteredStocks}
-					activeTab={activeTab}
-					historyByStockId={historyByStockId}
-					activeStockMetrics={activeStockMetrics}
-					onAdd={handleAddStock}
-					onSell={handleSellStock}
-					onViewHistory={handleViewHistory}
-					onChart={handleViewChart}
-					onDelete={handleDeleteStock}
-				/>
+				<>
+					<SplitCheckSummary stocks={stocks} onReview={handleViewHistory} />
+					<PortfolioViewSwitch
+						stocks={filteredStocks}
+						activeTab={activeTab}
+						historyByStockId={historyByStockId}
+						activeStockMetrics={activeStockMetrics}
+						onAdd={handleAddStock}
+						onSell={handleSellStock}
+						onViewHistory={handleViewHistory}
+						onChart={handleViewChart}
+						onDelete={handleDeleteStock}
+					/>
+				</>
 			)}
 			<StockHistoryModal
 				open={!!selectedStock}

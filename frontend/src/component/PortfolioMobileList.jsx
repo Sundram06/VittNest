@@ -16,6 +16,8 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { computeDormantMetrics, liveStockMetrics, priceDayChange } from "../util/portfolioMetrics.mjs";
 import { percent, rupee, signedRupee } from "../util/format.mjs";
 import { useMarketPrices } from "../context/MarketDataContext";
+import { SplitCheckChip } from "./SplitCheck";
+import { needsSplitCheck } from "../util/splits.mjs";
 
 const pct = percent;
 
@@ -64,6 +66,7 @@ function ActiveStockRow({ stock, activeStockMetrics, onTap }) {
 			<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 0.25 }}>
 				<Typography sx={{ fontSize: "0.98rem", fontWeight: 600, letterSpacing: "-0.01em" }}>
 					{stock.stockName}
+					<SplitCheckChip stock={stock} />
 				</Typography>
 				<Typography sx={{ fontSize: "0.95rem", fontWeight: 600, color: pnlColor }}>
 					{signedRupee(pnl)}
@@ -160,6 +163,7 @@ function ActionSheet({
 
 	const { ltpMap } = useMarketPrices();
 	const isActive = activeTab === 0;
+	const paused = needsSplitCheck(stock);
 	const live = stock ? ltpMap[stock?.stockName] : null;
 	const ltp = live?.ltp ?? null;
 	const { change: dayChange, pct: dayChangePct } = priceDayChange(live);
@@ -219,6 +223,13 @@ function ActionSheet({
 
 			<Divider sx={{ mb: 2 }} />
 
+			{paused && (
+				<Typography sx={{ fontSize: "0.75rem", color: "text.secondary", mb: 1.25 }}>
+					Adding and selling are paused: its ISIN changed, which usually means a split. Open History to
+					confirm.
+				</Typography>
+			)}
+
 			<Box sx={{ display: "flex", gap: 1.5, mb: 1.5 }}>
 				<Button
 					fullWidth
@@ -227,6 +238,7 @@ function ActionSheet({
 					size="large"
 					startIcon={<AddIcon />}
 					onClick={handleAdd}
+					disabled={paused}
 					sx={{ borderRadius: 2, py: 1.25, fontWeight: 700 }}
 				>
 					Add
@@ -239,6 +251,7 @@ function ActionSheet({
 						size="large"
 						startIcon={<RemoveIcon />}
 						onClick={handleSell}
+						disabled={paused}
 						sx={{ borderRadius: 2, py: 1.25, fontWeight: 700 }}
 					>
 						Sell

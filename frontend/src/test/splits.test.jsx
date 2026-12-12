@@ -5,6 +5,7 @@ import { actionRatioLabel, adjustLotForSplits, describeAction, toStoredRatio } f
 const fetchStocks = vi.fn();
 const fetchStockHistoryById = vi.fn();
 const fetchCorporateActions = vi.fn();
+const confirmNoSplit = vi.fn();
 const recordCorporateAction = vi.fn();
 const deleteCorporateAction = vi.fn();
 
@@ -13,6 +14,7 @@ vi.mock("../util/api/stocks.mjs", () => ({
 	createStock: vi.fn(),
 	deleteStock: vi.fn(),
 	deleteAllStocks: vi.fn(),
+	confirmNoSplit: (...a) => confirmNoSplit(...a),
 }));
 
 vi.mock("../util/api/history.mjs", () => ({
@@ -198,5 +200,64 @@ describe("recording a split", () => {
 		const dialog = await openSplits();
 		within(dialog).getByRole("button", { name: "Remove 1:5 split on 10 Mar 2025" }).click();
 		await waitFor(() => expect(deleteCorporateAction).toHaveBeenCalledWith("a1"));
+	});
+});
+
+describe("a holding the server flagged as a likely split", () => {
+	const flagged = {
+		...stock,
+		quantity: 10,
+		avgPrice: 500,
+		isinChange: { fromIsin: "INE111A01011", toIsin: "INE111A01029", detectedAt: "2026-12-12T00:00:00.000Z" },
+	};
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		fetchStocks.mockResolvedValue([flagged]);
+		fetchStockHistoryById.mockResolvedValue([{ ...lot, quantitySold: 0, splitFactor: undefined }]);
+		fetchCorporateActions.mockResolvedValue([]);
+		confirmNoSplit.mockResolvedValue({});
+	});
+
+	it("is called out above the holdings, marked in its row, and cannot be added to or sold", async () => {
+		renderWithProviders(<DashboardPage />, { preloadedState: signedIn() });
+		await waitForPortfolio();
+
+		const summary = screen.getByRole("region", { name: "Stocks that may have split" });
+		expect(summary).toHaveTextContent("1 holding may have split");
+
+		const row = within(screen.getByRole("table")).getByText("SAMPLESPLIT").closest("tr");
+		expect(within(row).getByText("SPLIT?")).toBeInTheDocument();
+		expect(within(row).getByRole("button", { name: "Add lot" })).toBeDisabled();
+		expect(within(row).getByRole("button", { name: "Sell" })).toBeDisabled();
+	});
+
+	it("opens its history from the summary, where the user can record the split", async () => {
+		renderWithProviders(<DashboardPage />, { preloadedState: signedIn() });
+		await waitForPortfolio();
+		fireEvent.click(screen.getByRole("button", { name: "Review SAMPLESPLIT" }));
+
+		const notice = await screen.findByRole("alert");
+		expect(notice).toHaveTextContent("Looks like SAMPLESPLIT had a split");
+		expect(notice).toHaveTextContent("INE111A01011 to INE111A01029");
+		expect(screen.queryByRole("button", { name: "Record a split or bonus" })).not.toBeInTheDocument();
+
+		fireEvent.click(within(notice).getByRole("button", { name: "Record split" }));
+		const dialog = await screen.findByRole("dialog", { name: /Splits and bonuses/ });
+		expect(within(dialog).getByText(/NSE lists them under corporate actions/)).toBeInTheDocument();
+	});
+
+	it("clears the flag when the user says there was no split", async () => {
+		renderWithProviders(<DashboardPage />, { preloadedState: signedIn() });
+		await waitForPortfolio();
+		fireEvent.click(screen.getByRole("button", { name: "Review SAMPLESPLIT" }));
+		const notice = await screen.findByRole("alert");
+
+		fetchStocks.mockResolvedValue([{ ...flagged, isinChange: undefined }]);
+		fireEvent.click(within(notice).getByRole("button", { name: "No split" }));
+
+		await waitFor(() => expect(confirmNoSplit).toHaveBeenCalledWith("s1"));
+		await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+		expect(screen.queryByRole("region", { name: "Stocks that may have split" })).not.toBeInTheDocument();
 	});
 });

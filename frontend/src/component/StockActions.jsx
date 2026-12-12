@@ -13,29 +13,34 @@ export default function StockActions({
 	onChart,
 	onDelete,
 	canSell,
+	paused = false,
 }) {
+	const pausedTitle = "Paused until you confirm the split";
 	return (
 		<Box sx={{ display: "flex", alignItems: "center", gap: 0.25, justifyContent: "center" }}>
-			<Tooltip title="Add lot">
-				<IconButton
-					size="small"
-					aria-label="Add lot"
-					onClick={onAdd}
-					sx={{
-						color: "text.secondary",
-						"&:hover": { color: "primary.main", bgcolor: "primary.main" + "1a" },
-					}}
-				>
-					<AddIcon sx={{ fontSize: "1rem" }} />
-				</IconButton>
+			<Tooltip title={paused ? pausedTitle : "Add lot"} describeChild>
+				<span>
+					<IconButton
+						size="small"
+						aria-label="Add lot"
+						onClick={paused ? undefined : onAdd}
+						disabled={paused}
+						sx={{
+							color: "text.secondary",
+							"&:hover": { color: "primary.main", bgcolor: "primary.main" + "1a" },
+						}}
+					>
+						<AddIcon sx={{ fontSize: "1rem" }} />
+					</IconButton>
+				</span>
 			</Tooltip>
-			<Tooltip title={canSell ? "Sell" : "No shares to sell"} describeChild>
+			<Tooltip title={paused ? pausedTitle : canSell ? "Sell" : "No shares to sell"} describeChild>
 				<span>
 					<IconButton
 						size="small"
 						aria-label="Sell"
-						onClick={canSell ? onSell : undefined}
-						disabled={!canSell}
+						onClick={canSell && !paused ? onSell : undefined}
+						disabled={!canSell || paused}
 						sx={{
 							color: canSell ? "text.secondary" : "text.disabled",
 							"&:hover": { color: "warning.main", bgcolor: "warning.main" + "1a" },
