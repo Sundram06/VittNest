@@ -90,12 +90,12 @@ async function main() {
 			report.alreadyMigrated++;
 			continue;
 		}
-		const { lots, events, derived } = await loadLedger(stock._id);
+		const { lots, events, actions, derived } = await loadLedger(stock._id);
 		if (!derived) {
 			report.noSells++;
 			continue;
 		}
-		const result = replayFor({ lots, events });
+		const result = replayFor({ lots, events, actions });
 		const { diffs, corrections } = result.shortfall
 			? { diffs: [{ field: "shortfall", ...result.shortfall }], corrections: [] }
 			: compare(lots, result);

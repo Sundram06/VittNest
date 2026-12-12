@@ -129,6 +129,7 @@ Sells are their own records: one `SellEvent` per sale (`date, quantity, price, s
 - `ledger.service.mjs`: `loadLedger` (derives SellEvents from legacy History caches for stocks with none, source `MIGRATED_DERIVED`), `persistReplay`, `rebuildStockLedger`, `addLotAndRebuild`, `recordSell`, `withTransaction`. Every write path runs inside a Mongo transaction (Atlas replica set).
 - A sale is validated by replaying the whole ledger with it added, so a backdated sell that would starve a later sale is rejected (400). A stock whose stored history can't be replayed (legacy sale dated before its purchase) returns 409 on sell or add-lot.
 - Migration: `npm run migrate:sell-events` (dry run) / `-- --apply` (writes a JSON backup to `backend/backups/` first).
+- Splits and bonuses are `CorporateAction` records (`exDate, ratioFrom, ratioTo`: `ratioFrom` shares held before the ex-date become `ratioTo`; a 1:1 bonus is 1 → 2). `replayLedger` applies each at its ex-date, scaling only lots dated before it, so a sale before the split keeps its allocations and P&L. Trades on the ex-date are post-split. History and SellEvent rows stay as entered; a lot touched by an action gets `splitFactor`, and its `quantitySold`/`sellingPrice` caches are then in post-action units (`quantity × splitFactor` at `avgPrice / splitFactor`). `corporate-action.service.mjs` records and removes them inside a transaction, refusing a change that starves a sale or leaves a lot with a fraction of a share. They go with their stock, all stocks, the user, and orphan cleanup; import replace and undo leave them. No routes or screens yet, and the backup file does not carry them yet.
 
 ### Backup, restore and exports (`transfer.routes.mjs`)
 
@@ -305,6 +306,8 @@ Backend tests live in `backend/tests/` (`unit/`, `integration/`). Run with Vites
 - `transfer-routes.test.mjs`: download headers, 413 on oversized upload, undo routing
 - `list-stocks.test.mjs`: batched holdings list matches the per-stock oracle on 20 random portfolios and issues one History query
 - `ledger-service.test.mjs`: service tests against in-memory Mongo replica set (mongodb-memory-server)
+- `ledger-actions.test.mjs`: replay with splits and bonuses (earlier sales unchanged, ex-date boundary, compounding)
+- `corporate-action.test.mjs`: recording and removing splits, fractional and starved-sale refusals, cascades
 - `auth-validation.test.mjs`: 400 responses for invalid auth inputs
 - `auth-security.test.mjs`: no secrets in user responses, one login answer, rate limits, logout and reset revocation, algorithm pinning, Google code exchange
 - `http-security.test.mjs`: security headers, body limits, removed Upstox login routes

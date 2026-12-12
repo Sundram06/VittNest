@@ -55,8 +55,8 @@ const shortfallReason = ({ date, requested, filled }) => {
 	return `${lead} Shares from an IPO allotment, bonus, split or transfer are not in a broker tradebook: add that report too, or add the buy by hand.`;
 };
 
-const simulate = (lots, events) => {
-	const result = replayFor({ lots, events });
+const simulate = (lots, events, actions = []) => {
+	const result = replayFor({ lots, events, actions });
 	if (!result.shortfall) return { ok: true, after: summarise(lots, events, result), lots, events, result };
 	const { date, requested, filled } = result.shortfall;
 	return {
@@ -100,6 +100,7 @@ export function planStock({ stockName, trades, stored, importBatchId, matching =
 	const replace = simulate(
 		sortLots(fileBuys.map((t) => toLot(t, importBatchId))),
 		fileSells.map((t) => toEvent(t, importBatchId)),
+		stored?.actions,
 	);
 
 	if (!stored) {
@@ -143,6 +144,7 @@ export function planStock({ stockName, trades, stored, importBatchId, matching =
 	const merge = simulate(
 		sortLots([...mergedLots, ...buys.fresh.map((t) => toLot(t, importBatchId))]),
 		[...mergedSells, ...sells.fresh.map((t) => toEvent(t, importBatchId))],
+		stored.actions,
 	);
 	if (!before) {
 		merge.ok = false;

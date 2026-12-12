@@ -15,6 +15,9 @@ const historySchema = new Schema({
 	quantitySold: Number,
 	sellingPrice: Number,
 	pnl: Number,
+	// Set when a split or bonus applies to this lot. quantitySold and sellingPrice
+	// are then in post-action units: quantity × splitFactor shares at avgPrice / splitFactor.
+	splitFactor: Number,
 	// For import dedupe and undo; manual rows omit them.
 	source: { type: String, default: "MANUAL" },
 	externalTradeId: String,

@@ -12,8 +12,8 @@ async function loadPortfolio(userId) {
 	const stocks = await Stock.find({ userId }).sort({ stockName: 1 });
 	const out = [];
 	for (const stock of stocks) {
-		const { lots, events } = await loadLedger(stock._id);
-		out.push({ stock, lots, events, result: replayFor({ lots, events }) });
+		const ledger = await loadLedger(stock._id);
+		out.push({ stock, lots: ledger.lots, events: ledger.events, result: replayFor(ledger) });
 	}
 	return out;
 }

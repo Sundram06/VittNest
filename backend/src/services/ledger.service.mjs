@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { History, SellEvent } from "../models/index.mjs";
+import { CorporateAction, History, SellEvent } from "../models/index.mjs";
 import { replayLedger, deriveLegacySellEvents } from "../utils/ledger.mjs";
 import { logError } from "../utils/logger.mjs";
 
@@ -24,6 +24,7 @@ export async function withTransaction(fn) {
 export async function loadLedger(stockId, session = null) {
 	const lots = await History.find({ stockId }).sort({ date: 1, _id: 1 }).session(session);
 	let events = await SellEvent.find({ stockId }).sort({ date: 1, _id: 1 }).session(session);
+	const actions = await CorporateAction.find({ stockId }).sort({ exDate: 1, _id: 1 }).session(session);
 	let derived = false;
 
 	if (events.length === 0 && lots.some((row) => row.quantitySold > 0)) {
@@ -38,10 +39,10 @@ export async function loadLedger(stockId, session = null) {
 		}));
 	}
 
-	return { lots, events, derived };
+	return { lots, events, actions, derived };
 }
 
-export function replayFor({ lots, events }) {
+export function replayFor({ lots, events, actions = [] }) {
 	return replayLedger({
 		lots: lots.map((row) => ({
 			id: row._id,
@@ -50,6 +51,7 @@ export function replayFor({ lots, events }) {
 			avgPrice: row.avgPrice,
 		})),
 		sells: events.map((e) => ({ id: e._id, date: e.date, quantity: e.quantity, price: e.price })),
+		actions: actions.map((a) => ({ exDate: a.exDate, ratioFrom: a.ratioFrom, ratioTo: a.ratioTo })),
 	});
 }
 
@@ -59,6 +61,9 @@ export async function persistReplay({ stock, userId, lots, events, result, sessi
 
 	const historyOps = lots.map((row) => {
 		const s = lotState.get(String(row._id));
+		const scaled = s && s.factor !== 1;
+		const factor = scaled ? { splitFactor: s.factor } : {};
+		const clearFactor = scaled ? {} : { splitFactor: "" };
 		if (s && s.quantitySold > 0) {
 			return {
 				updateOne: {
@@ -69,7 +74,9 @@ export async function persistReplay({ stock, userId, lots, events, result, sessi
 							sellingPrice: s.sellingPrice,
 							dateSold: s.dateSold,
 							pnl: s.pnl,
+							...factor,
 						},
+						...(!scaled && { $unset: clearFactor }),
 					},
 				},
 			};
@@ -77,7 +84,10 @@ export async function persistReplay({ stock, userId, lots, events, result, sessi
 		return {
 			updateOne: {
 				filter: { _id: row._id },
-				update: { $set: { quantitySold: 0 }, $unset: { dateSold: "", sellingPrice: "", pnl: "" } },
+				update: {
+					$set: { quantitySold: 0, ...factor },
+					$unset: { dateSold: "", sellingPrice: "", pnl: "", ...clearFactor },
+				},
 			},
 		};
 	});
@@ -128,8 +138,8 @@ export async function persistReplay({ stock, userId, lots, events, result, sessi
 
 // A shortfall here means stored data is already inconsistent, so nothing is written.
 export async function rebuildStockLedger(stock, session = null) {
-	const { lots, events } = await loadLedger(stock._id, session);
-	const result = replayFor({ lots, events });
+	const ledger = await loadLedger(stock._id, session);
+	const result = replayFor(ledger);
 	if (result.shortfall) {
 		logError("Ledger replay shortfall; caches left unchanged", {
 			stockId: String(stock._id),
@@ -137,19 +147,37 @@ export async function rebuildStockLedger(stock, session = null) {
 		});
 		return { ok: false, shortfall: result.shortfall };
 	}
-	await persistReplay({ stock, lots, events, result, session });
+	await persistReplay({ stock, lots: ledger.lots, events: ledger.events, result, session });
 	return { ok: true };
 }
+
+// A lot the split or bonus turns into a fraction of a share would need cash in lieu,
+// which the ledger does not model yet.
+export function fractionalLots(lots, result) {
+	const factorById = new Map(result.lots.map((l) => [l.id, l.factor]));
+	return lots.filter((row) => {
+		const scaled = row.quantity * (factorById.get(String(row._id)) ?? 1);
+		return Math.abs(scaled - Math.round(scaled)) > 1e-9;
+	});
+}
+
+export const FRACTIONAL_LOT_MESSAGE =
+	"A split or bonus on this stock would turn this purchase into a fraction of a share.";
 
 export const INCONSISTENT_HISTORY_MESSAGE =
 	"This stock's history has a sale dated before the shares were bought. Fix the dates in its history first.";
 
 class InconsistentLedgerError extends Error {}
+class FractionalLotError extends Error {}
 
 export async function addLotAndRebuild(stock, history) {
 	try {
 		await withTransaction(async (session) => {
 			await history.save({ session });
+			const ledger = await loadLedger(stock._id, session);
+			if (ledger.actions.length && fractionalLots(ledger.lots, replayFor(ledger)).length) {
+				throw new FractionalLotError();
+			}
 			const rebuilt = await rebuildStockLedger(stock, session);
 			if (!rebuilt.ok) throw new InconsistentLedgerError();
 		});
@@ -158,6 +186,9 @@ export async function addLotAndRebuild(stock, history) {
 		if (err instanceof InconsistentLedgerError) {
 			return { error: INCONSISTENT_HISTORY_MESSAGE, statusCode: 409 };
 		}
+		if (err instanceof FractionalLotError) {
+			return { error: FRACTIONAL_LOT_MESSAGE, statusCode: 400 };
+		}
 		throw err;
 	}
 }
@@ -165,11 +196,11 @@ export async function addLotAndRebuild(stock, history) {
 // Validated by replaying the whole ledger with the sale added, so a backdated sale
 // that would starve a later one is rejected before anything is written.
 export async function recordSell({ stock, userId, date, quantity, price, source = "MANUAL", session = null }) {
-	const { lots, events } = await loadLedger(stock._id, session);
+	const { lots, events, actions } = await loadLedger(stock._id, session);
 
 	// Unreplayable before this sale means a legacy sale dated before its purchase;
 	// report that instead of "not enough stock".
-	if (events.length && replayFor({ lots, events }).shortfall) {
+	if (events.length && replayFor({ lots, events, actions }).shortfall) {
 		return { error: INCONSISTENT_HISTORY_MESSAGE, statusCode: 409 };
 	}
 
@@ -182,7 +213,7 @@ export async function recordSell({ stock, userId, date, quantity, price, source 
 		pendingInsert: true,
 	};
 	const allEvents = [...events, newEvent];
-	const result = replayFor({ lots, events: allEvents });
+	const result = replayFor({ lots, events: allEvents, actions });
 
 	if (result.shortfall) {
 		return { error: "Not enough stock to sell", statusCode: 400 };

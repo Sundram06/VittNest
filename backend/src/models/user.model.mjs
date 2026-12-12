@@ -60,6 +60,9 @@ async function deleteDataOwnedBy(userIds, session) {
 	const owned = { $or: [{ userId: { $in: userIds } }, { stockId: { $in: stockIds } }] };
 	await SellEvent.deleteMany(owned, { session });
 	await History.deleteMany(owned, { session });
+	if (mongoose.modelNames().includes("CorporateAction")) {
+		await mongoose.model("CorporateAction").deleteMany(owned, { session });
+	}
 	await Stock.deleteMany({ userId: { $in: userIds } }, { session });
 	if (mongoose.modelNames().includes("ImportBatch")) {
 		await mongoose.model("ImportBatch").deleteMany({ userId: { $in: userIds } }, { session });

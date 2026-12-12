@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { History, SellEvent, Stock } from "../models/index.mjs";
+import { CorporateAction, History, SellEvent, Stock } from "../models/index.mjs";
 import { subscriptionService } from "./subscription.service.mjs";
 import { portfolioEvents } from "./portfolio-events.mjs";
 import { addLotAndRebuild, withTransaction } from "./ledger.service.mjs";
@@ -60,10 +60,11 @@ const summariseOpenLots = (lots) => {
 	let remainingQty = 0;
 	let remainingCost = 0;
 	for (const lot of lots) {
-		const unsold = lot.quantity - (lot.quantitySold || 0);
+		const factor = lot.splitFactor || 1;
+		const unsold = lot.quantity * factor - (lot.quantitySold || 0);
 		if (unsold > 0) {
 			remainingQty += unsold;
-			remainingCost += unsold * lot.avgPrice;
+			remainingCost += unsold * (lot.avgPrice / factor);
 		}
 	}
 	if (remainingQty === 0) return { quantity: 0, avgPrice: 0, totalCostOfStock: 0 };
@@ -77,7 +78,7 @@ export const listStocksForUser = async (userId) => {
 	if (stocks.length === 0) return [];
 
 	const lots = await History.find({ stockId: { $in: stocks.map((stock) => stock._id) } })
-		.select("stockId quantity quantitySold avgPrice")
+		.select("stockId quantity quantitySold avgPrice splitFactor")
 		// A fixed order keeps the floating-point sums reproducible.
 		.sort({ stockId: 1, date: 1, _id: 1 })
 		.lean();
@@ -102,6 +103,7 @@ export const deleteAllStocks = async (userId) => {
 		await Stock.deleteMany({ userId }, { session });
 		await History.deleteMany({ stockId: { $in: stockIds } }, { session });
 		await SellEvent.deleteMany({ stockId: { $in: stockIds } }, { session });
+		await CorporateAction.deleteMany({ stockId: { $in: stockIds } }, { session });
 	});
 };
 
@@ -112,5 +114,6 @@ export const deleteStockById = async (userId, stockId) => {
 		if (!deleted) return;
 		await History.deleteMany({ stockId: deleted._id }, { session });
 		await SellEvent.deleteMany({ stockId: deleted._id }, { session });
+		await CorporateAction.deleteMany({ stockId: deleted._id }, { session });
 	});
 };
