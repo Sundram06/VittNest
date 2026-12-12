@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { CorporateAction, History, SellEvent, Stock } from "../models/index.mjs";
 import { subscriptionService } from "./subscription.service.mjs";
+import { instrumentMaster } from "./instrument-master.service.mjs";
 import { portfolioEvents } from "./portfolio-events.mjs";
 import { addLotAndRebuild, withTransaction } from "./ledger.service.mjs";
 import { checkTradingDate } from "./market-calendar.service.mjs";
@@ -29,13 +30,17 @@ export const createStockForUser = async (userId, stockInput) => {
 		if (saved.error) return saved;
 
 		if (stockInput.instrumentKey) {
-			subscriptionService.addSymbol(stockInput.stockName, stockInput.instrumentKey);
+			subscriptionService.addSymbol(existingStock.stockName, stockInput.instrumentKey, existingStock.exchangeToken);
 		}
 		portfolioEvents.holdingsChanged(userId);
 		return { history: history.toObject(), stock: existingStock.toObject() };
 	}
 
-	const newStock = { ...stockInput, userId };
+	const newStock = {
+		...stockInput,
+		...instrumentMaster.identityFor({ key: stockInput.instrumentKey, symbol: stockInput.stockName }),
+		userId,
+	};
 	const stock = new Stock(newStock);
 	const historyPayload = {
 		...newStock,
@@ -48,7 +53,7 @@ export const createStockForUser = async (userId, stockInput) => {
 		await stock.save({ session });
 		await history.save({ session });
 	});
-	subscriptionService.addSymbol(stockInput.stockName, stockInput.instrumentKey);
+	subscriptionService.addSymbol(stock.stockName, stock.instrumentKey, stock.exchangeToken);
 	portfolioEvents.holdingsChanged(userId);
 	return historyPayload;
 };

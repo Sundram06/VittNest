@@ -1,11 +1,16 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { instrumentMaster, toEquityList } from "../../src/services/instrument-master.service.mjs";
+import { companyCode, instrumentMaster, toEquityList } from "../../src/services/instrument-master.service.mjs";
 import { subscriptionService } from "../../src/services/subscription.service.mjs";
 
 const OLD_KEY = "NSE_EQ|INE814H01011";
 const NEW_KEY = "NSE_EQ|INE814H01029";
 
-const current = [{ trading_symbol: "ADANIPOWER", instrument_key: NEW_KEY, isin: "INE814H01029", exchange: "NSE" }];
+const current = [
+	{ trading_symbol: "ADANIPOWER", instrument_key: NEW_KEY, isin: "INE814H01029", exchange_token: "17388", exchange: "NSE" },
+	{ trading_symbol: "TMPV", instrument_key: "NSE_EQ|INE155A01022", isin: "INE155A01022", exchange_token: "3456", exchange: "NSE" },
+	{ trading_symbol: "GATECH", instrument_key: "NSE_EQ|INE224E01028", isin: "INE224E01028", exchange_token: "1", exchange: "NSE" },
+	{ trading_symbol: "GATECHDVR", instrument_key: "NSE_EQ|INE224E01036", isin: "INE224E01036", exchange_token: "2", exchange: "NSE" },
+];
 const snapshot = [{ trading_symbol: "ADANIPOWER", instrument_key: OLD_KEY, isin: "INE814H01011", exchange: "NSE" }];
 
 afterEach(() => instrumentMaster.use(snapshot, "bundled"));
@@ -13,13 +18,13 @@ afterEach(() => instrumentMaster.use(snapshot, "bundled"));
 describe("instrument list", () => {
 	it("keeps only cash equity from Upstox's full exchange file", () => {
 		const list = toEquityList([
-			{ segment: "NSE_EQ", trading_symbol: "ADANIPOWER", instrument_key: NEW_KEY, isin: "INE814H01029", name: "ADANI POWER LTD" },
+			{ segment: "NSE_EQ", trading_symbol: "ADANIPOWER", instrument_key: NEW_KEY, isin: "INE814H01029", exchange_token: 17388, name: "ADANI POWER LTD" },
 			{ segment: "NSE_FO", trading_symbol: "ADANIPOWER25OCTFUT", instrument_key: "NSE_FO|123" },
 			{ segment: "NSE_INDEX", trading_symbol: "NIFTY 50", instrument_key: "NSE_INDEX|Nifty 50" },
 		]);
 
 		expect(list).toEqual([
-			{ trading_symbol: "ADANIPOWER", instrument_key: NEW_KEY, isin: "INE814H01029", name: "ADANI POWER LTD", exchange: "NSE" },
+			{ trading_symbol: "ADANIPOWER", instrument_key: NEW_KEY, isin: "INE814H01029", exchange_token: "17388", name: "ADANI POWER LTD", exchange: "NSE" },
 		]);
 	});
 });
@@ -49,5 +54,40 @@ describe("choosing the key to price a stock with", () => {
 	it("keeps an unknown stored key rather than dropping the stock", () => {
 		instrumentMaster.use(current, "upstox");
 		expect(subscriptionService.resolveKey("SOMEDELISTED", "NSE_EQ|INE000000000")).toBe("NSE_EQ|INE000000000");
+	});
+});
+
+describe("identifying a stock", () => {
+	it("reads the issuer and share type from an ISIN", () => {
+		expect(companyCode("INE814H01011")).toBe("814H01");
+		expect(companyCode("INE814H01029")).toBe("814H01");
+		expect(companyCode("INF174KA1ZD3")).toBeNull();
+		expect(companyCode(undefined)).toBeNull();
+	});
+
+	it("finds a renamed stock by its NSE token", () => {
+		instrumentMaster.use(current, "upstox");
+		expect(instrumentMaster.locate({ token: "3456", symbol: "TATAMOTORS" })?.trading_symbol).toBe("TMPV");
+		expect(subscriptionService.resolveKey("TATAMOTORS", undefined, "3456")).toBe("NSE_EQ|INE155A01022");
+	});
+
+	it("finds a split stock by its issuer when no token is stored", () => {
+		instrumentMaster.use(current, "upstox");
+		expect(instrumentMaster.locate({ key: OLD_KEY, symbol: "SOMETHINGELSE" })?.instrument_key).toBe(NEW_KEY);
+	});
+
+	it("does not guess between two live shares of one issuer", () => {
+		instrumentMaster.use(current, "upstox");
+		expect(instrumentMaster.locate({ key: "NSE_EQ|INE224E01010" })).toBeNull();
+	});
+
+	it("gives a new stock the current key and token, but only from the live list", () => {
+		instrumentMaster.use(current, "upstox");
+		expect(instrumentMaster.identityFor({ key: OLD_KEY, symbol: "ADANIPOWER" })).toEqual({
+			instrumentKey: NEW_KEY,
+			exchangeToken: "17388",
+		});
+		instrumentMaster.use(snapshot, "bundled");
+		expect(instrumentMaster.identityFor({ key: OLD_KEY, symbol: "ADANIPOWER" })).toEqual({ instrumentKey: OLD_KEY });
 	});
 });

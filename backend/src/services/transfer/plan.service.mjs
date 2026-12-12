@@ -118,7 +118,11 @@ export function planStock({
 	const fileSells = trades.filter((t) => t.side === "SELL");
 	const withKey = trades.find((t) => t.instrumentKey);
 	const instrumentKey =
-		subscriptionService.resolveKey(stockName, stored?.stock.instrumentKey || withKey?.instrumentKey) || undefined;
+		subscriptionService.resolveKey(
+			stockName,
+			stored?.stock.instrumentKey || withKey?.instrumentKey,
+			stored?.stock.exchangeToken,
+		) || undefined;
 
 	const replace = simulate(
 		sortLots(fileBuys.map((t) => toLot(t, importBatchId))),

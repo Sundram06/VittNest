@@ -8,22 +8,18 @@ const keyToSymbol = new Map();
 const activeInstrumentKeys = new Set();
 let onChangeCallback = null;
 
-/**
- * The key to price a stock with. A stored key wins, unless Upstox's live list
- * no longer has it: that happens after a split changes the ISIN, and the old
- * key then returns no price at all. The override only applies when the list
- * really came from Upstox; the bundled fallback is older than most stored keys.
- */
-function resolveKey(symbol, storedKey) {
-	const live = instrumentMaster.status().source === "upstox";
-	if (storedKey && (!live || instrumentMaster.hasKey(storedKey))) return storedKey;
-	return instrumentMaster.keyForSymbol(symbol) ?? storedKey ?? null;
+// A stored key goes stale when a split changes the ISIN, and Upstox then returns
+// no price for it at all. Only the live list may overrule a stored key: the
+// bundled fallback is older than most of them.
+function resolveKey(symbol, storedKey, token) {
+	if (!instrumentMaster.isLive()) return storedKey || instrumentMaster.keyForSymbol(symbol) || null;
+	return instrumentMaster.locate({ token, key: storedKey, symbol })?.instrument_key ?? storedKey ?? null;
 }
 
 export const subscriptionService = {
 	async syncFromDB() {
 		const stocks = await Stock.find({ quantity: { $gt: 0 } })
-			.select("stockName instrumentKey")
+			.select("stockName instrumentKey exchangeToken")
 			.lean();
 
 		activeInstrumentKeys.clear();
@@ -33,7 +29,7 @@ export const subscriptionService = {
 			if (seen.has(stock.stockName)) continue;
 			seen.add(stock.stockName);
 
-			const key = resolveKey(stock.stockName, stock.instrumentKey);
+			const key = resolveKey(stock.stockName, stock.instrumentKey, stock.exchangeToken);
 			if (!key) continue;
 
 			activeInstrumentKeys.add(key);
@@ -47,8 +43,8 @@ export const subscriptionService = {
 		return [...activeInstrumentKeys];
 	},
 
-	addSymbol(symbol, instrumentKey) {
-		const key = resolveKey(symbol, instrumentKey);
+	addSymbol(symbol, instrumentKey, token) {
+		const key = resolveKey(symbol, instrumentKey, token);
 		if (!key || activeInstrumentKeys.has(key)) return;
 		activeInstrumentKeys.add(key);
 		if (!instrumentMaster.symbolForKey(key)) keyToSymbol.set(key, symbol);

@@ -5,13 +5,15 @@ import { fileURLToPath } from "node:url";
 import fetch from "node-fetch";
 import { logError, logInfo } from "../utils/logger.mjs";
 
-// The list that turns a trading symbol into the instrument key Upstox prices.
+// The list that turns a stock into the instrument key Upstox prices.
 //
-// Keys change when a company splits its shares or changes its face value: the
-// ISIN changes, so the old key stops returning prices. The bundled
-// instruments.json is a snapshot and goes stale, so the live list is fetched
-// from Upstox at startup and once a day. The bundled file is only the fallback
-// for when that download fails.
+// Keys are built from the ISIN, and the ISIN changes when a company splits its
+// shares or changes its face value, so the old key stops returning prices. The
+// symbol changes on renames and demergers. The NSE exchange token survives
+// both, so it is the identity a stock is matched by. The bundled
+// instruments.json is a stale snapshot without tokens; the live list is fetched
+// from Upstox at startup and once a day, and the bundled file is only the
+// fallback for when that download fails.
 
 const MASTER_URL = "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz";
 const REFRESH_MS = 24 * 60 * 60 * 1000;
@@ -22,6 +24,8 @@ const BUNDLED_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 let instruments = [];
 let bySymbol = new Map();
 let byKey = new Map();
+let byToken = new Map();
+let byCompany = new Map();
 let source = "none";
 let loadedAt = null;
 
@@ -29,9 +33,28 @@ function use(list, from) {
 	instruments = list;
 	bySymbol = new Map(list.map((i) => [i.trading_symbol, i]));
 	byKey = new Map(list.map((i) => [i.instrument_key, i]));
+	byToken = new Map(list.filter((i) => i.exchange_token).map((i) => [String(i.exchange_token), i]));
+	byCompany = new Map();
+	for (const i of list) {
+		const code = companyCode(i.isin);
+		if (!code) continue;
+		if (!byCompany.has(code)) byCompany.set(code, []);
+		byCompany.get(code).push(i);
+	}
 	source = from;
 	loadedAt = new Date();
 }
+
+// An Indian ISIN is INE + 4-character issuer + 2-digit security type + 2-digit
+// serial + check digit. A split or face-value change issues a new ISIN with the
+// same issuer and type and a higher serial, so issuer + type names the share.
+export function companyCode(isin) {
+	return typeof isin === "string" && /^INE[0-9A-Z]{9}$/.test(isin) ? isin.slice(3, 9) : null;
+}
+
+export const isinSerial = (isin) => isin.slice(9, 11);
+
+export const isinFromKey = (key) => (typeof key === "string" && key.startsWith("NSE_EQ|") ? key.slice(7) : null);
 
 /** Upstox's full NSE file holds every segment; only cash equity is wanted. */
 export function toEquityList(rows) {
@@ -41,6 +64,7 @@ export function toEquityList(rows) {
 			trading_symbol: r.trading_symbol,
 			instrument_key: r.instrument_key,
 			isin: r.isin,
+			exchange_token: r.exchange_token == null ? undefined : String(r.exchange_token),
 			name: r.name,
 			exchange: "NSE",
 		}));
@@ -75,8 +99,34 @@ export function startDailyRefresh() {
 	setInterval(refreshFromUpstox, REFRESH_MS).unref();
 }
 
+// The current listing for a stock, by the most durable identity it has: its NSE
+// token, then its stored key, then the one live share of the same issuer, then
+// its symbol. Null when none of these is listed.
+function locate({ token, key, symbol } = {}) {
+	if (token && byToken.has(String(token))) return byToken.get(String(token));
+	if (key && byKey.has(key)) return byKey.get(key);
+	const code = companyCode(isinFromKey(key));
+	const sameIssuer = code ? byCompany.get(code) ?? [] : [];
+	if (sameIssuer.length === 1) return sameIssuer[0];
+	if (symbol && bySymbol.has(symbol)) return bySymbol.get(symbol);
+	return null;
+}
+
+// The key and token to store on a new stock. Only the live list has tokens; with
+// the bundled one the key given is kept and the daily sync fills the token in.
+function identityFor({ key, symbol }) {
+	if (source !== "upstox") return { instrumentKey: key || undefined };
+	const listed = locate({ key, symbol });
+	if (!listed) return { instrumentKey: key || undefined };
+	return { instrumentKey: listed.instrument_key, exchangeToken: listed.exchange_token };
+}
+
 export const instrumentMaster = {
+	identityFor,
 	keyForSymbol: (symbol) => bySymbol.get(symbol)?.instrument_key ?? null,
+	byKey: (key) => byKey.get(key) ?? null,
+	locate,
+	isLive: () => source === "upstox",
 	symbolForKey: (key) => byKey.get(key)?.trading_symbol ?? null,
 	hasKey: (key) => byKey.has(key),
 	all: () => instruments,

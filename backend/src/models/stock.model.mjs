@@ -6,6 +6,21 @@ const stockSchema = new Schema({
 	id: Schema.ObjectId,
 	stockName: String,
 	instrumentKey: { type: String }, // "NSE_EQ|<ISIN>"; missing on older stocks
+	// NSE's token for the share. Unlike the ISIN and the symbol it survives
+	// splits and renames, so the daily instrument sync matches stocks by it.
+	exchangeToken: { type: String },
+	// Earlier symbols of a renamed stock, so files using the old name still match it.
+	aliases: { type: [String], default: undefined },
+	// Set when the ISIN moved to a newer one of the same issuer, which almost
+	// always means a split. Adds and sales wait until the user records the split
+	// or says there was none.
+	isinChange: {
+		type: new Schema(
+			{ fromIsin: String, toIsin: String, detectedAt: Date },
+			{ _id: false },
+		),
+		default: undefined,
+	},
 	quantity: Number,
 	avgPrice: Number,
 	totalCostOfStock: Number,
