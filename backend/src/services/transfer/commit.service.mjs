@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { AppError } from "../../errors/app-error.mjs";
-import { History, ImportBatch, SellEvent, Stock } from "../../models/index.mjs";
+import { CorporateAction, History, ImportBatch, SellEvent, Stock } from "../../models/index.mjs";
 import { persistReplay, withTransaction } from "../ledger.service.mjs";
 import { subscriptionService } from "../subscription.service.mjs";
 import { portfolioEvents } from "../portfolio-events.mjs";
@@ -77,6 +77,7 @@ export async function commitImport(userId, { files, choices = {}, replaceAll = f
 					if (choice === "replace") {
 						await History.deleteMany({ stockId: stock._id }, { session });
 						await SellEvent.deleteMany({ stockId: stock._id }, { session });
+						if (plan.carriesActions) await CorporateAction.deleteMany({ stockId: stock._id }, { session });
 						action = "replaced";
 					} else {
 						action = "merged";
@@ -87,6 +88,13 @@ export async function commitImport(userId, { files, choices = {}, replaceAll = f
 				const newLots = fromBatch(option.lots, importBatchId);
 				await insertLots(newLots, { userId, stockId: stock._id, session });
 				if (choice === "merge") await applyCorrections(s.updates, { importBatchId, session });
+				const newActions = (option.actions ?? []).filter((a) => a.pendingInsert);
+				if (newActions.length) {
+					await CorporateAction.insertMany(
+						newActions.map(({ pendingInsert: _p, ...a }) => ({ ...a, userId, stockId: stock._id })),
+						{ session },
+					);
+				}
 				await persistReplay({
 					stock,
 					userId,
@@ -113,6 +121,7 @@ export async function commitImport(userId, { files, choices = {}, replaceAll = f
 					const before = await snapshot(u.stock._id, session);
 					await SellEvent.deleteMany({ stockId: u.stock._id }, { session });
 					await History.deleteMany({ stockId: u.stock._id }, { session });
+					await CorporateAction.deleteMany({ stockId: u.stock._id }, { session });
 					await Stock.deleteOne({ _id: u.stock._id }, { session });
 					entries.push({ stockId: u.stock._id, stockName: u.stockName, action: "deleted", before });
 				}

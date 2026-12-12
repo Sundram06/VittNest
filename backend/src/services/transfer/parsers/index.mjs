@@ -13,7 +13,9 @@ import * as zerodha from "./zerodha.parser.mjs";
 //     externalOrderId?,               fills of one order share this
 //     isEstimatedDate?                true when the file gave a day, not a time
 //   }
-// A parser exports claims(content) and parse(content) -> { source, exportedAt, trades, matching };
+// A parser exports claims(content) and parse(content) -> { source, exportedAt, trades, matching }.
+// A backup also returns actions (splits and bonuses) and carriesActions: true, which makes its
+// splits authoritative when a stock is replaced. Broker files never list splits.
 // see matching.mjs for the "exact" and "day" rules.
 const PARSERS = [vittnest, zerodha];
 

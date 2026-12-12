@@ -13,7 +13,7 @@ async function loadPortfolio(userId) {
 	const out = [];
 	for (const stock of stocks) {
 		const ledger = await loadLedger(stock._id);
-		out.push({ stock, lots: ledger.lots, events: ledger.events, result: replayFor(ledger) });
+		out.push({ stock, ...ledger, result: replayFor(ledger) });
 	}
 	return out;
 }
@@ -34,7 +34,7 @@ export async function buildBackup(userId) {
 		schemaVersion: SCHEMA_VERSION,
 		exportedAt: new Date().toISOString(),
 		exportId: randomUUID(),
-		stocks: portfolio.map(({ stock, lots, events, result }, i) => {
+		stocks: portfolio.map(({ stock, lots, events, actions, result }, i) => {
 			const lotRef = new Map(lots.map((lot, j) => [String(lot._id), `L${j + 1}`]));
 			const sellState = new Map(result.sells.map((s) => [s.id, s]));
 			return {
@@ -63,6 +63,12 @@ export async function buildBackup(userId) {
 						})),
 					};
 				}),
+				actions: actions.map((a) => ({
+					type: a.type,
+					exDate: new Date(a.exDate).toISOString(),
+					ratioFrom: a.ratioFrom,
+					ratioTo: a.ratioTo,
+				})),
 				summary: summarise(result),
 			};
 		}),

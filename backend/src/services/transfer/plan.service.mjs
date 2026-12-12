@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import { AppError } from "../../errors/app-error.mjs";
 import { ImportBatch, Stock } from "../../models/index.mjs";
-import { loadLedger, replayFor } from "../ledger.service.mjs";
+import { FRACTIONAL_LOT_MESSAGE, fractionalLots, loadLedger, replayFor } from "../ledger.service.mjs";
 import { subscriptionService } from "../subscription.service.mjs";
 import { FileFormatError, hashContent, normalizeSymbol } from "./file-format.mjs";
 import { parsePortfolioFile } from "./parsers/index.mjs";
@@ -32,6 +32,17 @@ const toEvent = (t, importBatchId) => ({
 	...(importBatchId && { importBatchId }),
 });
 
+const toAction = (a) => ({
+	_id: new ObjectId(),
+	type: a.type,
+	exDate: a.exDate,
+	ratioFrom: a.ratioFrom,
+	ratioTo: a.ratioTo,
+	pendingInsert: true,
+});
+
+const dayOf = (date) => new Date(date).toISOString().slice(0, 10);
+
 // Ledger order is date, then _id. New ObjectIds sort after stored ones, as they will once inserted.
 const sortLots = (lots) =>
 	[...lots].sort((a, b) => new Date(a.date) - new Date(b.date) || String(a._id).localeCompare(String(b._id)));
@@ -57,7 +68,10 @@ const shortfallReason = ({ date, requested, filled }) => {
 
 const simulate = (lots, events, actions = []) => {
 	const result = replayFor({ lots, events, actions });
-	if (!result.shortfall) return { ok: true, after: summarise(lots, events, result), lots, events, result };
+	if (!result.shortfall && fractionalLots(lots, result).length) {
+		return { ok: false, reason: FRACTIONAL_LOT_MESSAGE, lots, events, actions };
+	}
+	if (!result.shortfall) return { ok: true, after: summarise(lots, events, result), lots, events, actions, result };
 	const { date, requested, filled } = result.shortfall;
 	return {
 		ok: false,
@@ -65,6 +79,7 @@ const simulate = (lots, events, actions = []) => {
 		missing: { before: new Date(date).toISOString().slice(0, 10), quantity: requested - filled },
 		lots,
 		events,
+		actions,
 	};
 };
 
@@ -90,7 +105,15 @@ const describeMatch = ({ stored, fills, price }, priceField) => ({
 	to: { date: fills.reduce((a, b) => (a.date <= b.date ? a : b)).date, price },
 });
 
-export function planStock({ stockName, trades, stored, importBatchId, matching = "exact" }) {
+export function planStock({
+	stockName,
+	trades,
+	stored,
+	importBatchId,
+	matching = "exact",
+	fileActions = [],
+	carriesActions = false,
+}) {
 	const fileBuys = trades.filter((t) => t.side === "BUY");
 	const fileSells = trades.filter((t) => t.side === "SELL");
 	const withKey = trades.find((t) => t.instrumentKey);
@@ -100,7 +123,7 @@ export function planStock({ stockName, trades, stored, importBatchId, matching =
 	const replace = simulate(
 		sortLots(fileBuys.map((t) => toLot(t, importBatchId))),
 		fileSells.map((t) => toEvent(t, importBatchId)),
-		stored?.actions,
+		carriesActions ? fileActions.map(toAction) : stored?.actions,
 	);
 
 	if (!stored) {
@@ -111,7 +134,7 @@ export function planStock({ stockName, trades, stored, importBatchId, matching =
 			status: replace.ok ? "new" : "invalid",
 			file: { lots: fileBuys.length, sells: fileSells.length },
 			duplicates: { lots: 0, sells: 0 },
-			adds: { lots: fileBuys.length, sells: fileSells.length },
+			adds: { lots: fileBuys.length, sells: fileSells.length, ...(carriesActions && { actions: fileActions.length }) },
 			before: null,
 			options: { keep: { ok: true, after: null }, merge: replace, replace },
 			defaultChoice: replace.ok ? "merge" : "keep",
@@ -134,7 +157,15 @@ export function planStock({ stockName, trades, stored, importBatchId, matching =
 		...buys.matched.map((m) => describeMatch(m, "avgPrice")),
 		...sells.matched.map((m) => describeMatch(m, "price")),
 	];
-	const nothingNew = buys.fresh.length === 0 && sells.fresh.length === 0 && corrections.length === 0;
+	const storedDays = new Map(stored.actions.map((a) => [dayOf(a.exDate), a]));
+	const freshActions = fileActions.filter((a) => !storedDays.has(dayOf(a.exDate)));
+	const clashingAction = fileActions.find((a) => {
+		const same = storedDays.get(dayOf(a.exDate));
+		return same && (same.ratioFrom !== a.ratioFrom || same.ratioTo !== a.ratioTo);
+	});
+
+	const nothingNew =
+		buys.fresh.length === 0 && sells.fresh.length === 0 && corrections.length === 0 && freshActions.length === 0;
 
 	const correctedLots = new Map(buys.matched.map((m) => [String(m.stored._id), applyMatch(m, "avgPrice")]));
 	const correctedSells = new Map(sells.matched.map((m) => [String(m.stored._id), applyMatch(m, "price")]));
@@ -144,11 +175,14 @@ export function planStock({ stockName, trades, stored, importBatchId, matching =
 	const merge = simulate(
 		sortLots([...mergedLots, ...buys.fresh.map((t) => toLot(t, importBatchId))]),
 		[...mergedSells, ...sells.fresh.map((t) => toEvent(t, importBatchId))],
-		stored.actions,
+		[...stored.actions, ...freshActions.map(toAction)],
 	);
 	if (!before) {
 		merge.ok = false;
 		merge.reason = "Your saved history for this stock has a sale dated before the shares were bought.";
+	} else if (clashingAction) {
+		merge.ok = false;
+		merge.reason = `The file has a different split or bonus on ${dayOf(clashingAction.exDate)} than the one you saved.`;
 	}
 
 	let status = "merge";
@@ -163,7 +197,7 @@ export function planStock({ stockName, trades, stored, importBatchId, matching =
 		status,
 		file: { lots: fileBuys.length, sells: fileSells.length },
 		duplicates: { lots: buys.duplicates, sells: sells.duplicates },
-		adds: { lots: buys.fresh.length, sells: sells.fresh.length },
+		adds: { lots: buys.fresh.length, sells: sells.fresh.length, ...(carriesActions && { actions: freshActions.length }) },
 		corrections,
 		updates: [...correctedLots.values()].map((l) => ({ kind: "lot", doc: l })).concat(
 			[...correctedSells.values()].map((e) => ({ kind: "sell", doc: e })),
@@ -236,6 +270,8 @@ export function parseFiles(files) {
 		matching: parsed[0].matching,
 		skipped,
 		trades,
+		actions: parsed.flatMap((p) => p.actions ?? []),
+		carriesActions: parsed[0].carriesActions ?? false,
 		// One file keeps its own hash, so a re-import of it is still recognised.
 		fileHash: parsed.length === 1 ? parsed[0].hash : hashContent(parsed.map((p) => p.hash).sort().join("|")),
 	};
@@ -266,6 +302,8 @@ export async function planImport(userId, files, { session = null, importBatchId 
 				stored,
 				importBatchId,
 				matching: parsed.matching,
+				fileActions: parsed.actions.filter((a) => a.stockName === stockName),
+				carriesActions: parsed.carriesActions,
 			}),
 		);
 	}
@@ -280,6 +318,7 @@ export async function planImport(userId, files, { session = null, importBatchId 
 		matching: parsed.matching,
 		skipped: parsed.skipped,
 		fileHash: parsed.fileHash,
+		carriesActions: parsed.carriesActions,
 		stocks,
 		untouched,
 	};
