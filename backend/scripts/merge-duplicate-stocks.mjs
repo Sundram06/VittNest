@@ -1,13 +1,5 @@
-// Merges duplicate Stock documents (same user + same symbol) into one.
-//
-//   npm run merge:duplicate-stocks            dry run
-//   npm run merge:duplicate-stocks -- --apply writes, after a JSON backup
-//
-// The oldest document survives. Lots and sell events from the others are
-// re-pointed to it, the others are deleted, and the survivor's ledger is
-// replayed. A group is skipped if the merged ledger can't be replayed.
-// After all groups merge cleanly, the unique {userId, stockName} index on
-// Stock can be built.
+// Merges same-user same-symbol Stock documents into the oldest one. Dry run by default;
+// --apply writes after a JSON backup. A group whose merged ledger can't be replayed is skipped.
 import fs from "node:fs";
 import path from "node:path";
 import mongoose from "mongoose";
@@ -55,7 +47,7 @@ async function main() {
 
 		const lotsMoved = await History.countDocuments({ stockId: { $in: others } });
 		const sellsMoved = await SellEvent.countDocuments({ stockId: { $in: others } });
-		console.log(`${label}: keep ${survivorId}, merge ${others.join(", ")} — ${lotsMoved} lot(s), ${sellsMoved} sell(s)`);
+		console.log(`${label}: keep ${survivorId}, merge ${others.join(", ")}: ${lotsMoved} lot(s), ${sellsMoved} sell(s)`);
 
 		if (!APPLY) continue;
 

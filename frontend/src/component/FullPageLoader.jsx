@@ -2,7 +2,6 @@ import PropTypes from "prop-types";
 import { Box, CircularProgress, Typography } from "@mui/material";
 import useLandingTokens, { FONT_BODY, FONT_DISPLAY } from "./landing/useLandingTokens";
 
-/** Centred wordmark, spinner and message, for the moments before a page has anything to show. */
 export default function FullPageLoader({ title, detail }) {
 	const { teal, textPrimary, textSecondary } = useLandingTokens();
 

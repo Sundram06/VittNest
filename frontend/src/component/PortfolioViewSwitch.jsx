@@ -7,7 +7,6 @@ export default function PortfolioViewSwitch(props) {
 	const theme = useTheme();
 	const isMobileOrTablet = useMediaQuery(theme.breakpoints.down("md"));
 
-	// Route to dedicated mobile/tablet layout while preserving all data/actions.
 	if (isMobileOrTablet) {
 		return <PortfolioMobileList {...props} />;
 	}

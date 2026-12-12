@@ -1,12 +1,8 @@
 import { FileFormatError, normalizeSymbol } from "../file-format.mjs";
 import { parseCsv } from "../../../utils/csv.mjs";
 
-// Reads a tradebook exported from Zerodha Console. The API cannot supply trade
-// history, so this file is the only complete source.
-//
-// Zerodha has reordered and renamed these columns between versions, so the
-// parser works from the header names rather than their positions, and accepts
-// the names seen so far.
+// Zerodha has reordered and renamed tradebook columns between versions, so columns
+// are found by header name, accepting every name seen so far.
 
 const COLUMNS = {
 	symbol: ["symbol", "tradingsymbol", "instrument", "scrip"],
@@ -26,8 +22,7 @@ const COLUMNS = {
 
 const REQUIRED = ["symbol", "side", "quantity", "price"];
 
-// This app tracks delivery equity only. Anything else in the file is reported
-// as skipped rather than silently dropped.
+// Delivery equity only; other segments are reported as skipped, not silently dropped.
 const EQUITY_SEGMENTS = ["eq", "equity", "nse_eq", "bse_eq", "cash"];
 
 const pick = (headers, names) => names.find((name) => headers.includes(name)) ?? null;
@@ -37,11 +32,8 @@ const toNumber = (value) => {
 	return Number.isFinite(n) ? n : null;
 };
 
-/**
- * Broker timestamps are Indian market time with no zone marker, so they are
- * read as IST. Treating them as the server's local time would shift trades
- * across days on a server running in UTC.
- */
+// Timestamps carry no zone and are IST; reading them as server-local time would
+// shift trades across days on a UTC server.
 function istDate(value) {
 	if (!value) return null;
 	const m = String(value)
@@ -61,9 +53,8 @@ const sideOf = (value) => {
 	return null;
 };
 
-// Recognising the file is looser than parsing it, so a tradebook with a
-// column missing reaches parse() and gets told which one, instead of being
-// rejected as an unknown file.
+// Looser than parse() so a tradebook missing a column is told which one,
+// instead of being rejected as an unknown file.
 export const claims = (content) => {
 	const firstLine = String(content).replace(/^\uFEFF/, "").split(/\r?\n/, 1)[0] ?? "";
 	if (!firstLine.includes(",")) return false;

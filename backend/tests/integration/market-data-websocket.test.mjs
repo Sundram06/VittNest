@@ -1,4 +1,3 @@
-// The live-price socket: who may connect, and which prices each user is sent.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createServer } from "node:http";
 import mongoose from "mongoose";
@@ -22,7 +21,6 @@ let server;
 let url;
 const sockets = [];
 
-/** Opens a socket and records every message and the close code. */
 const connect = () => {
 	const ws = new WebSocket(url);
 	const state = { ws, messages: [], closeCode: null };
@@ -112,7 +110,7 @@ describe("which prices a user receives", () => {
 		const bob = await userHolding("bob@example.com", "TCS");
 		const a = await signIn(issueAuthToken(alice));
 		const b = await signIn(issueAuthToken(bob));
-		// Both are authenticated once their (possibly empty) snapshot step is done.
+		// No snapshot arrives for an empty cache, so wait for authentication instead.
 		await new Promise((r) => setTimeout(r, 200));
 
 		marketCache.updateLTP(INFY, { ltp: 1500, cp: 1490 });

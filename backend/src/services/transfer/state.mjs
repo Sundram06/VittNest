@@ -1,10 +1,7 @@
 import { createHash } from "node:crypto";
 import { History, SellEvent, Stock } from "../../models/index.mjs";
 
-// What an import records about a stock, so undo can put it back and can tell
-// whether doing so is still safe.
-
-/** Everything belonging to one stock, as raw documents. */
+// What an import records about a stock, so undo can restore it and tell whether that is still safe.
 export async function snapshot(stockId, session) {
 	return {
 		stock: await Stock.findById(stockId).session(session).lean(),
@@ -13,10 +10,7 @@ export async function snapshot(stockId, session) {
 	};
 }
 
-/**
- * A fingerprint of a stock's stored state, taken right after an import. Any buy,
- * sale or delete since then changes it, which is how undo knows to refuse.
- */
+// Taken right after an import. Any later buy, sale or delete changes it, so undo refuses.
 export async function fingerprint(userId, entry, session) {
 	if (entry.action === "deleted") {
 		return (await Stock.exists({ userId, stockName: entry.stockName }).session(session)) ? "present" : "absent";

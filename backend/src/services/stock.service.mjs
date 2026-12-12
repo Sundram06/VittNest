@@ -5,8 +5,6 @@ import { portfolioEvents } from "./portfolio-events.mjs";
 import { addLotAndRebuild, withTransaction } from "./ledger.service.mjs";
 import { checkTradingDate } from "./market-calendar.service.mjs";
 
-// ─── createStockForUser ───────────────────────────────────────────────────────
-
 export const createStockForUser = async (userId, stockInput) => {
 	const tradingCheck = await checkTradingDate(stockInput.date || new Date());
 	if (!tradingCheck.allowed) {
@@ -16,7 +14,6 @@ export const createStockForUser = async (userId, stockInput) => {
 	const existingStock = await Stock.findOne({ userId, stockName: stockInput.stockName });
 
 	if (existingStock) {
-		// ── Stock exists: add a new history lot ──────────────────────────────
 		const history = new History({
 			stockId: existingStock._id,
 			userId,
@@ -27,9 +24,7 @@ export const createStockForUser = async (userId, stockInput) => {
 			...(stockInput.instrumentKey && { instrumentKey: stockInput.instrumentKey }),
 		});
 
-		// Save the lot and replay the ledger in one transaction. A backdated lot
-		// moves FIFO allocations of existing sells; the replay also refreshes
-		// quantity and avgPrice.
+		// A backdated lot moves the FIFO allocations of existing sells, so the whole ledger is replayed.
 		const saved = await addLotAndRebuild(existingStock, history);
 		if (saved.error) return saved;
 
@@ -40,7 +35,6 @@ export const createStockForUser = async (userId, stockInput) => {
 		return { history: history.toObject(), stock: existingStock.toObject() };
 	}
 
-	// ── New stock: create stock + first history lot ───────────────────────────
 	const newStock = { ...stockInput, userId };
 	const stock = new Stock(newStock);
 	const historyPayload = {
@@ -59,13 +53,9 @@ export const createStockForUser = async (userId, stockInput) => {
 	return historyPayload;
 };
 
-// ─── Other exports (unchanged) ────────────────────────────────────────────────
-
-/** Symbols the user currently holds (quantity above zero). */
 export const listHeldSymbols = async (userId) =>
 	Stock.distinct("stockName", { userId: new mongoose.Types.ObjectId(userId), quantity: { $gt: 0 } });
 
-/** Remaining quantity, weighted average cost and total cost of a stock's unsold lots. */
 const summariseOpenLots = (lots) => {
 	let remainingQty = 0;
 	let remainingCost = 0;
@@ -82,15 +72,13 @@ const summariseOpenLots = (lots) => {
 	return { quantity: remainingQty, avgPrice, totalCostOfStock: parseFloat((remainingQty * avgPrice).toFixed(2)) };
 };
 
-// Two queries whatever the portfolio size: every lot of the user's stocks is
-// loaded at once and grouped here, instead of one round trip per stock.
 export const listStocksForUser = async (userId) => {
 	const stocks = await Stock.find({ userId: new mongoose.Types.ObjectId(userId) });
 	if (stocks.length === 0) return [];
 
 	const lots = await History.find({ stockId: { $in: stocks.map((stock) => stock._id) } })
 		.select("stockId quantity quantitySold avgPrice")
-		// Same order the per-stock queries used, so the floating-point sums match.
+		// A fixed order keeps the floating-point sums reproducible.
 		.sort({ stockId: 1, date: 1, _id: 1 })
 		.lean();
 	const lotsByStock = new Map();
@@ -120,9 +108,7 @@ export const deleteAllStocks = async (userId) => {
 export const deleteStockById = async (userId, stockId) => {
 	await withTransaction(async (session) => {
 		const deleted = await Stock.findOneAndDelete({ _id: stockId, userId }, { session });
-		// Only remove the ledger if the stock belonged to this user. Previously
-		// History was deleted by stockId alone, so a request for someone else's
-		// stock id wiped their lots even though the stock itself survived.
+		// Deleting History by stockId alone would let a user wipe another user's lots.
 		if (!deleted) return;
 		await History.deleteMany({ stockId: deleted._id }, { session });
 		await SellEvent.deleteMany({ stockId: deleted._id }, { session });

@@ -2,19 +2,15 @@ import mongoose from "mongoose";
 
 const Schema = mongoose.Schema;
 
-// One document per committed import. `entries` records, for every stock the
-// import touched, what the stock looked like before (so undo can put it back)
-// and a fingerprint of what it looked like after (so undo can refuse when the
-// user has changed that stock since).
+// `before` lets undo put a stock back; `fingerprintAfter` lets undo refuse when
+// the user has changed that stock since.
 const entrySchema = new Schema(
 	{
 		stockId: { type: Schema.Types.ObjectId, required: true },
 		stockName: { type: String, required: true },
-		// created: stock didn't exist. merged: file trades added to it.
-		// replaced: its lots and sells swapped for the file's. deleted: removed
-		// by a replace-all import because the file didn't list it.
+		// deleted: removed by a replace-all import because the file didn't list it.
 		action: { type: String, enum: ["created", "merged", "replaced", "deleted"], required: true },
-		// { stock, lots, events } as raw documents; null for created stocks.
+		// { stock, lots, events } as raw documents, so undo restores the original _ids.
 		before: { type: Schema.Types.Mixed, default: null },
 		fingerprintAfter: { type: String, required: true },
 		lotsAdded: { type: Number, default: 0 },

@@ -4,7 +4,6 @@ export const FONT_DISPLAY = '"Newsreader", serif';
 export const FONT_BODY = '"Manrope", sans-serif';
 export const FONT_UI = '"DM Sans", sans-serif';
 
-/** Colours and surfaces shared by the public pages, for the current light or dark theme. */
 export default function useLandingTokens() {
 	const theme = useTheme();
 	const isDark = theme.palette.mode === "dark";

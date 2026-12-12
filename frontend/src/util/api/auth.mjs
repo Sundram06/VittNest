@@ -1,7 +1,6 @@
 import { clearTokenExpiryTimer, isTokenValid } from "./session.mjs";
 import { apiFetch, apiJson } from "./request.mjs";
 
-// Registering and signing in happen before there is a token, hence auth: false.
 export const addUser = (registerData) =>
 	apiJson("/register", { method: "POST", body: registerData, auth: false, fallback: "Unable to register user" });
 
@@ -50,8 +49,7 @@ export const resendVerification = (email) =>
 	});
 
 export async function logoutUser() {
-	// Revokes the token on the server too, so a copy of it stops working. Signing
-	// out locally must not depend on that request succeeding.
+	// Revokes copies of the token server-side; local sign-out must not depend on it succeeding.
 	if (isTokenValid(localStorage.getItem("token"))) {
 		try {
 			await apiFetch("/logout", { method: "POST" });
@@ -63,9 +61,8 @@ export async function logoutUser() {
 	clearTokenExpiryTimer();
 }
 
-/** The signed-in user for the stored token. */
 export const fetchMe = () => apiJson("/api/me", { fallback: "Unable to load your account" });
 
-/** Swaps the current token for a fresh one in the same session. Fails once the session limit is reached. */
+// Fails once the 12-hour session limit is reached.
 export const renewSession = () =>
 	apiJson("/api/auth/renew", { method: "POST", fallback: "Unable to renew your session" });

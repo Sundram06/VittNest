@@ -8,13 +8,6 @@ import { useTheme as useAppTheme } from "../theme/useTheme";
 import { useSelector } from "react-redux";
 import PropTypes from "prop-types";
 
-/**
- * Shared public nav used on landing, login, and register pages.
- *
- * Props:
- *  - alwaysGlass: if true, nav starts in glass state immediately (for short auth pages)
- *  - currentPage: "login" | "register" | undefined — used to suppress redundant nav buttons
- */
 export default function PublicNav({ alwaysGlass = false, currentPage }) {
 	const navigate = useNavigate();
 	const theme = useTheme();
@@ -31,7 +24,7 @@ export default function PublicNav({ alwaysGlass = false, currentPage }) {
 	const [scrolled, setScrolled] = useState(alwaysGlass);
 
 	useEffect(() => {
-		if (alwaysGlass) return; // auth pages stay glass always
+		if (alwaysGlass) return;
 		const onScroll = () => setScrolled(window.scrollY > 24);
 		window.addEventListener("scroll", onScroll, { passive: true });
 		return () => window.removeEventListener("scroll", onScroll);
@@ -59,7 +52,6 @@ export default function PublicNav({ alwaysGlass = false, currentPage }) {
 				...glassStyle,
 			}}
 		>
-			{/* Logo */}
 			<Typography
 				sx={{
 					fontFamily: '"Newsreader", serif',
@@ -75,7 +67,6 @@ export default function PublicNav({ alwaysGlass = false, currentPage }) {
 				VittNest
 			</Typography>
 
-			{/* Right side */}
 			<Box sx={{ display: "flex", alignItems: "center", gap: { xs: 1, md: 2 } }}>
 				{showSignIn && (
 					<Button

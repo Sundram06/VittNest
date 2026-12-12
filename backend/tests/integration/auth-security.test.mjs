@@ -1,5 +1,3 @@
-// Login, logout, password reset and Google sign-in against a real database:
-// what a response may reveal, how often it may be tried, and when a token stops working.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";

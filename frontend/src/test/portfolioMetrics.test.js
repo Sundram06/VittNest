@@ -124,7 +124,7 @@ describe("formatting", () => {
 	});
 
 	it.each([null, undefined, Number.NaN, "1200"])("shows a dash for %s", (value) => {
-		expect(rupee(value)).toBe("—");
+		expect(rupee(value)).toBe("–");
 		expect(percent(value)).toBeNull();
 	});
 

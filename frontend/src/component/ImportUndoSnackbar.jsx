@@ -14,10 +14,6 @@ function summarise(batch) {
 	return `Import done: ${parts.join(", ")}.`;
 }
 
-/**
- * Shown on the dashboard right after an import, with an Undo action. The same
- * undo stays available on the import page for 7 days.
- */
 export default function ImportUndoSnackbar({ result }) {
 	const queryClient = useQueryClient();
 	const [open, setOpen] = useState(Boolean(result));

@@ -30,10 +30,8 @@ export const login = async (req, res) => {
 	return res.json({ user: result.user, token: result.token });
 };
 
-// Ends every session of this user, not only the caller's: a token carries no
-// per-device id, so revocation works per account.
-// Called by the app while the user is active. The new token keeps the
-// session's start, so renewing never extends a session past its maximum.
+// The new token keeps the session's start, so renewing never extends a session
+// past its maximum.
 export const renewSession = async (req, res) => {
 	const token = await renewAuthToken(req.auth);
 	if (!token) {
@@ -42,6 +40,8 @@ export const renewSession = async (req, res) => {
 	return res.json({ token });
 };
 
+// Ends every session of this user, not only the caller's: tokens carry no
+// per-device id.
 export const logout = async (req, res) => {
 	await revokeAuthTokens(req.userId);
 	return res.json({ message: "Logout successful" });
@@ -91,9 +91,8 @@ export const resetPasswordHandler = async (req, res) => {
 	return res.json(result);
 };
 
-// The redirect carries a one-minute, single-use code rather than the session
-// token, and in the fragment: browsers never send a fragment to a server, so
-// it stays out of access logs and Referer headers.
+// A single-use code instead of the session token, in the fragment: browsers
+// never send it to a server, so it stays out of access logs and Referer headers.
 export const googleOAuthCallback = async (req, res) => {
 	const code = await createLoginCode(req.user._id);
 	return res.redirect(`${env.FE_URL}/oauth-success#code=${code}`);

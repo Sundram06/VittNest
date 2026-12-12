@@ -1,5 +1,4 @@
-// The batched holdings list must return exactly what the per-stock version did,
-// with one History query instead of one per stock.
+// The batched holdings list must return exactly what the per-stock version did.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server-core";

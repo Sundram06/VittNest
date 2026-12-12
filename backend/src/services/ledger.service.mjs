@@ -3,14 +3,9 @@ import { History, SellEvent } from "../models/index.mjs";
 import { replayLedger, deriveLegacySellEvents } from "../utils/ledger.mjs";
 import { logError } from "../utils/logger.mjs";
 
-// The one place that turns a stock's buy lots + sell events into the cached
-// numbers the rest of the app reads (History sell caches, SellEvent
-// allocations, Stock quantity/avgPrice). Every write path goes through here.
+// Every write path goes through here: it turns buy lots and sell events into the
+// cached numbers the app reads (History sell caches, allocations, Stock quantity/avgPrice).
 
-/**
- * Runs fn inside a MongoDB transaction. Atlas is a replica set, so either
- * every write in fn lands or none does.
- */
 export async function withTransaction(fn) {
 	const session = await mongoose.startSession();
 	try {
@@ -24,12 +19,8 @@ export async function withTransaction(fn) {
 	}
 }
 
-/**
- * Loads a stock's ledger. Stocks created before the ledger have sells only as
- * caches on History rows; for those, sell events are derived the way the old
- * recalculation did and flagged `pendingInsert` so persistReplay inserts them. Nothing
- * is written here.
- */
+// Pre-ledger stocks keep sells only as History caches. Their events are derived here
+// and flagged pendingInsert for persistReplay to insert; nothing is written.
 export async function loadLedger(stockId, session = null) {
 	const lots = await History.find({ stockId }).sort({ date: 1, _id: 1 }).session(session);
 	let events = await SellEvent.find({ stockId }).sort({ date: 1, _id: 1 }).session(session);
@@ -62,10 +53,6 @@ export function replayFor({ lots, events }) {
 	});
 }
 
-/**
- * Writes a replay result: lot caches, sell events (inserting new or derived
- * ones, rewriting allocations on existing ones), and stock quantity/avgPrice.
- */
 export async function persistReplay({ stock, userId, lots, events, result, session = null }) {
 	const lotState = new Map(result.lots.map((l) => [l.id, l]));
 	const sellState = new Map(result.sells.map((s) => [s.id, s]));
@@ -139,12 +126,7 @@ export async function persistReplay({ stock, userId, lots, events, result, sessi
 	await stock.save({ session });
 }
 
-/**
- * Replays a stock's whole ledger and writes the result. Used after any change
- * that can move FIFO allocations (a new lot, a backdated lot). A shortfall
- * here means stored data is already inconsistent; nothing is written and the
- * existing caches are left as they were.
- */
+// A shortfall here means stored data is already inconsistent, so nothing is written.
 export async function rebuildStockLedger(stock, session = null) {
 	const { lots, events } = await loadLedger(stock._id, session);
 	const result = replayFor({ lots, events });
@@ -164,11 +146,6 @@ export const INCONSISTENT_HISTORY_MESSAGE =
 
 class InconsistentLedgerError extends Error {}
 
-/**
- * Saves a new buy lot and replays the ledger, all-or-nothing. If the stock's
- * existing history can't be replayed (a legacy sale dated before its
- * purchase), the lot is not saved and a 409 is returned, matching recordSell.
- */
 export async function addLotAndRebuild(stock, history) {
 	try {
 		await withTransaction(async (session) => {
@@ -185,17 +162,13 @@ export async function addLotAndRebuild(stock, history) {
 	}
 }
 
-/**
- * Records one sale. Validates by replaying the ledger with the sale added, so
- * a sell that would leave any sale unfilled (including a backdated one that
- * starves a later sale) is rejected before anything is written.
- */
+// Validated by replaying the whole ledger with the sale added, so a backdated sale
+// that would starve a later one is rejected before anything is written.
 export async function recordSell({ stock, userId, date, quantity, price, source = "MANUAL", session = null }) {
 	const { lots, events } = await loadLedger(stock._id, session);
 
-	// If the ledger can't be replayed even before this sale, the stored
-	// history is inconsistent (typically a sale dated before its purchase,
-	// written by the pre-ledger code). Say so instead of "not enough stock".
+	// Unreplayable before this sale means a legacy sale dated before its purchase;
+	// report that instead of "not enough stock".
 	if (events.length && replayFor({ lots, events }).shortfall) {
 		return { error: INCONSISTENT_HISTORY_MESSAGE, statusCode: 409 };
 	}

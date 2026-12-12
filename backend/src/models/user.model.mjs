@@ -12,7 +12,7 @@ const userSchema = new Schema({
 	provider: { type: String, default: "local" },
 	resetPasswordToken: String,
 	resetPasswordExpires: Date,
-	isEmailVerified: { type: Boolean },  // undefined = existing user (treated as verified), false = new unverified
+	isEmailVerified: { type: Boolean },  // undefined (accounts that predate verification) counts as verified
 	emailVerificationToken: String,
 	emailVerificationExpires: Date,
 	// Bumped on logout and password reset; tokens carrying an older value are rejected.
@@ -44,12 +44,9 @@ userSchema.pre("save", async function userPreSave(next) {
 	next();
 });
 
-// ── Cascade: deleting a user deletes everything they own ──────────────────────
-// Runs for every Mongoose delete path (deleteOne, deleteMany, findOneAndDelete,
-// findByIdAndDelete, doc.deleteOne) and joins the caller's session, so inside
-// a transaction the user and their data disappear together or not at all.
-// Deletions made outside Mongoose (e.g. by hand in the Atlas UI) bypass this;
-// `npm run cleanup:orphans` is the backstop for those.
+// Runs for every Mongoose delete path and joins the caller's session, so in a
+// transaction the user and their data go together. Deletions outside Mongoose
+// (e.g. in the Atlas UI) bypass it; `npm run cleanup:orphans` covers those.
 async function deleteDataOwnedBy(userIds, session) {
 	if (!userIds.length) return;
 	// Resolved at call time to avoid a circular import between model files.

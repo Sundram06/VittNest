@@ -17,9 +17,8 @@ import { importCommitSchema, importPreviewSchema } from "../validators/transfer.
 
 const router = Router();
 
-// Imports parse up to 5 MB and replay every stock's ledger, the heaviest work
-// the server does; exports build the whole portfolio. The three exports share
-// one budget.
+// Imports are the heaviest work the server does (5 MB parse, every ledger
+// replayed); exports build the whole portfolio and share one budget.
 const limits = {
 	export: rateLimit({ windowMinutes: 15, limit: 30, by: "user" }),
 	preview: rateLimit({ windowMinutes: 15, limit: 20, by: "user" }),

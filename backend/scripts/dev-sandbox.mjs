@@ -1,12 +1,5 @@
-// Runs the backend against a private, in-memory copy of the database.
-//
-//   npm run dev:sandbox
-//
-// On start it READS the real database (DB_URI) once, copies users, stocks,
-// histories and sell events into an in-memory MongoDB replica set, then starts
-// the normal server pointed at that copy. Everything you do in the app —
-// sells, new lots, deletes, migrations — changes only the copy. Stop the
-// process and the copy is gone; the real database is never written.
+// Copies DB_URI (read only) into an in-memory replica set and runs the server on the copy,
+// so nothing done in the app reaches the real database.
 import mongoose from "mongoose";
 import { MongoMemoryReplSet } from "mongodb-memory-server-core";
 

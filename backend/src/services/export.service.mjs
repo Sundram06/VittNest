@@ -8,10 +8,6 @@ import { subscriptionService } from "./subscription.service.mjs";
 
 const round2 = (n) => Number(n.toFixed(2));
 
-/**
- * Every stock with its lots and sell events, replayed. Read-only: stocks from
- * before the ledger get their sells derived in memory, nothing is written.
- */
 async function loadPortfolio(userId) {
 	const stocks = await Stock.find({ userId }).sort({ stockName: 1 });
 	const out = [];
@@ -28,12 +24,8 @@ const summarise = (result) => ({
 	realisedPnl: round2(result.sells.reduce((sum, s) => sum + s.pnl, 0)),
 });
 
-/**
- * The VittNest backup. Holds the facts (each buy lot, each sale) with full
- * timestamps so a restore replays to the same numbers. Allocations and
- * summaries are included for people reading the file; import ignores them and
- * recomputes. No user ids or database ids leave the server.
- */
+// Full timestamps so a restore replays to the same numbers. Allocations and summaries are for
+// people reading the file; import recomputes them. No user or database ids leave the server.
 export async function buildBackup(userId) {
 	const portfolio = await loadPortfolio(userId);
 

@@ -1,13 +1,6 @@
-// Migrates pre-ledger stocks to SellEvent records.
-//
-//   npm run migrate:sell-events            dry run: reads only, prints a report
-//   npm run migrate:sell-events -- --apply writes, after saving a JSON backup
-//
-// For every stock without SellEvents, sell events are derived from the History
-// caches the same way the old recalculation did, the ledger is replayed, and
-// the replayed numbers are compared with what is stored today. A stock is only
-// migrated if the replay reproduces its stored numbers exactly; anything else
-// is reported and left alone. Safe to re-run: migrated stocks are skipped.
+// Derives SellEvents for pre-ledger stocks. Dry run by default; --apply writes after a JSON backup.
+// A stock is migrated only if the replay reproduces its stored numbers; others are reported and
+// left alone. Safe to re-run: migrated stocks are skipped.
 import fs from "node:fs";
 import path from "node:path";
 import mongoose from "mongoose";
@@ -33,10 +26,8 @@ function storedTotals(lots) {
 	return { qty, avg: qty > 0 ? Number((cost / qty).toFixed(2)) : 0 };
 }
 
-// A stored lot P&L that doesn't equal quantitySold × (sellingPrice − avgPrice)
-// is wrong on its own terms. If the replay yields exactly that arithmetic, the
-// difference is a correction, not a mismatch: the app would write the same
-// value on the stock's next edit anyway, so the script must agree with it.
+// A stored P&L that isn't quantitySold × (sellingPrice − avgPrice) is wrong on its own terms.
+// If the replay yields exactly that, it is a correction the app would write on the next edit anyway.
 const isPnlCorrection = (row, replayed) =>
 	same(replayed, parseFloat(((row.quantitySold ?? 0) * ((row.sellingPrice ?? 0) - row.avgPrice)).toFixed(2))) &&
 	!same(row.pnl ?? 0, replayed);
@@ -129,7 +120,6 @@ async function main() {
 		}
 	}
 
-	// Data-quality findings that the migration does not fix.
 	const duplicates = await Stock.aggregate([
 		{ $group: { _id: { userId: "$userId", stockName: "$stockName" }, ids: { $push: "$_id" }, n: { $sum: 1 } } },
 		{ $match: { n: { $gt: 1 } } },

@@ -28,7 +28,7 @@ import { rupee, signedRupee } from "../util/format.mjs";
 
 const MAX_BYTES = 4 * 1024 * 1024;
 
-const count = (n) => (typeof n === "number" ? n.toLocaleString("en-IN") : "—");
+const count = (n) => (typeof n === "number" ? n.toLocaleString("en-IN") : "–");
 const money = (n) => rupee(n);
 const signedMoney = (n) => signedRupee(n);
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -61,8 +61,6 @@ function optionsFor(stock) {
 	list.push({ value: "replace", label: "Use file's" });
 	return list;
 }
-
-// ─── Upload ──────────────────────────────────────────────────────────────────
 
 function DropZone({ onFile, busy }) {
 	const inputRef = useRef(null);
@@ -129,8 +127,6 @@ function DropZone({ onFile, busy }) {
 	);
 }
 
-// ─── Preview rows ────────────────────────────────────────────────────────────
-
 // Every row and the header share these columns, so the figures line up down
 // the page whatever choice buttons a row has.
 const PREVIEW_COLUMNS = "minmax(200px, 1fr) 96px 132px 132px 264px";
@@ -173,7 +169,7 @@ function Metric({ label, before, after, format, tone }) {
 					color: tone && after ? (after > 0 ? "success.main" : after < 0 ? "error.main" : undefined) : undefined,
 				}}
 			>
-				{after == null ? "—" : format(after)}
+				{after == null ? "–" : format(after)}
 			</Typography>
 			{changed && (
 				<Typography
@@ -312,8 +308,6 @@ function StockRow({ stock, choice, onChoose, locked }) {
 	);
 }
 
-// ─── Recent imports ──────────────────────────────────────────────────────────
-
 function describe(batch) {
 	const parts = [];
 	const { created, merged, replaced, deleted } = batch.stocks;
@@ -395,8 +389,6 @@ function RecentImports() {
 		</Box>
 	);
 }
-
-// ─── Page ────────────────────────────────────────────────────────────────────
 
 export default function ImportPage() {
 	const user = useSelector((s) => s.auth.user);

@@ -63,14 +63,8 @@ export function computeActiveStockMetrics(stocks = [], historyByStockId = {}) {
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
-/**
- * What one holding is worth right now. Returns nulls when no live price has
- * arrived, so callers show a placeholder rather than a stale or zero figure.
- *
- * Every screen that shows P&L for a stock goes through here. Writing the same
- * arithmetic per screen is how the mobile and desktop rows came to round
- * differently.
- */
+// Nulls until a live price arrives, so callers show a placeholder, not a stale or zero figure.
+// Every screen's per-stock P&L comes from here so mobile and desktop round the same.
 export function liveStockMetrics({ quantity = 0, avgPrice = 0, totalInvested = 0, live } = {}) {
 	const ltp = live?.ltp ?? null;
 	const cp = live?.cp ?? null;
@@ -85,7 +79,7 @@ export function liveStockMetrics({ quantity = 0, avgPrice = 0, totalInvested = 0
 	return { ltp, cp, quantity, avgPrice, totalInvested, currentValue, pnl, pnlPct, dayChange, dayChangePct };
 }
 
-/** Today's move in the share price itself, independent of how many are held. */
+// Per share, independent of quantity held.
 export function priceDayChange(live) {
 	const ltp = live?.ltp ?? null;
 	const cp = live?.cp ?? null;
@@ -93,10 +87,7 @@ export function priceDayChange(live) {
 	return { change: round2(ltp - cp), pct: cp > 0 ? ((ltp - cp) / cp) * 100 : null };
 }
 
-/**
- * The same figures for the whole portfolio, plus the best and worst holding by
- * percentage. `hasLiveData` is false until at least one price has arrived.
- */
+// Best and worst are by percentage. `hasLiveData` stays false until a price arrives.
 export function portfolioTotals({ stocks = [], activeStockMetrics = {}, ltpMap = {} } = {}) {
 	let totalInvested = 0;
 	let currentValue = 0;

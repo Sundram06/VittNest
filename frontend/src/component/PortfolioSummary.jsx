@@ -25,7 +25,6 @@ const SUMMARY_GRID_SX = {
 const SUMMARY_LABELS = ["Total Invested", "Current Value", "Unrealized P&L", "Day Change", "Best Performer", "Worst Performer"];
 const fmtPct = percent;
 
-// ─── Shared card shell ───────────────────────────────────────────────────────
 function SummaryCard({ accentColor, children, sx = {} }) {
 	const theme = useTheme();
 	return (
@@ -52,7 +51,6 @@ function SummaryCard({ accentColor, children, sx = {} }) {
 	);
 }
 
-// ─── Uppercase micro-label ───────────────────────────────────────────────────
 function CardLabel({ children }) {
 	return (
 		<Typography
@@ -70,7 +68,6 @@ function CardLabel({ children }) {
 	);
 }
 
-// ─── Value card (Invested / Current Value / P&L / Day Change) ───────────────
 function ValueCard({ label, value, prefix, accent, isPnl }) {
 	return (
 		<SummaryCard accentColor={accent}>
@@ -105,9 +102,7 @@ function ValueCard({ label, value, prefix, accent, isPnl }) {
 	);
 }
 
-// ─── Stock card (Best / Worst performer) ────────────────────────────────────
-// Colour and arrow follow the stock's own return. In a portfolio where
-// everything is down, the best performer is still a loss and must read as one.
+// Colour follows the stock's own return: when everything is down, the best performer is still a loss.
 function StockCard({ label, stock, accent }) {
 	const Icon = (stock?.pct ?? 0) >= 0 ? TrendingUpIcon : TrendingDownIcon;
 
@@ -147,14 +142,13 @@ function StockCard({ label, stock, accent }) {
 				</>
 			) : (
 				<Typography sx={{ fontSize: "1rem", fontWeight: 700, color: "text.disabled" }}>
-					—
+					–
 				</Typography>
 			)}
 		</SummaryCard>
 	);
 }
 
-// ─── Main component ──────────────────────────────────────────────────────────
 export default function PortfolioSummary() {
 	const { ltpMap } = useMarketPrices();
 	const theme = useTheme();
@@ -210,12 +204,12 @@ export default function PortfolioSummary() {
 			/>
 			<ValueCard
 				label="Current Value"
-				value={summary.currentValue !== null ? fmt(summary.currentValue) : "—"}
+				value={summary.currentValue !== null ? fmt(summary.currentValue) : "–"}
 				accent={teal}
 			/>
 			<ValueCard
 				label="Unrealized P&L"
-				value={summary.unrealizedPnl !== null ? fmt(summary.unrealizedPnl) : "—"}
+				value={summary.unrealizedPnl !== null ? fmt(summary.unrealizedPnl) : "–"}
 				prefix={
 					summary.unrealizedPnl !== null
 						? summary.unrealizedPnl >= 0 ? "+" : "−"
@@ -226,7 +220,7 @@ export default function PortfolioSummary() {
 			/>
 			<ValueCard
 				label="Day Change"
-				value={summary.dayChange !== null ? fmt(summary.dayChange) : "—"}
+				value={summary.dayChange !== null ? fmt(summary.dayChange) : "–"}
 				prefix={
 					summary.dayChange !== null
 						? summary.dayChange >= 0 ? "+" : "−"

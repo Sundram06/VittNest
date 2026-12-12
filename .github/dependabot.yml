@@ -1,7 +1,6 @@
 version: 2
 updates:
-  # Keeps the CI actions on supported majors. npm packages are left to manual
-  # updates.
+  # Only CI actions; npm packages are updated by hand.
   - package-ecosystem: github-actions
     directory: /
     schedule:

@@ -3,7 +3,6 @@ import { API_URL } from "../util/api/config.mjs";
 
 const BACKOFF_DELAYS = [1000, 5000, 10000, 30000, 60000];
 
-// Converts http(s):// → ws(s)://
 const toWsUrl = (baseUrl) => {
 	const ws = baseUrl.replace(/^http/, "ws");
 	return `${ws}/ws/market-data`;
@@ -30,7 +29,7 @@ export default function useMarketData() {
 
 			ws.onopen = () => {
 				if (unmountedRef.current) return ws.close();
-				// Send token as first message — keeps JWT out of URLs and server logs
+				// Token goes in the first message, not the URL, to keep it out of server logs.
 				ws.send(JSON.stringify({ type: "auth", token }));
 				setIsConnected(true);
 				attemptsRef.current = 0;
@@ -44,7 +43,7 @@ export default function useMarketData() {
 						setLtpMap((prev) => ({ ...prev, ...msg.feeds }));
 					}
 				} catch {
-					// ignore malformed messages
+					// Ignore malformed messages.
 				}
 			};
 

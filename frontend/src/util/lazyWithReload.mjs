@@ -3,10 +3,8 @@ import { lazy } from "react";
 const RELOADED_AT_KEY = "vittnest-stale-chunk-reload-at";
 const RETRY_WINDOW_MS = 10_000;
 
-// After a deploy, an open tab still asks for the old hashed chunk files, which
-// no longer exist. One reload picks up the new index.html. The timestamp stops a
-// reload loop when the chunk is missing for some other reason, such as a host
-// still serving a cached index.
+// After a deploy the old hashed chunks are gone; one reload fetches the new index.html.
+// The timestamp prevents a reload loop when the chunk is missing for another reason.
 export function shouldReload({ storage, now, online }) {
 	if (!online) return false;
 	try {
@@ -19,8 +17,7 @@ export function shouldReload({ storage, now, online }) {
 	}
 }
 
-// While the reload is under way the import is left pending instead of
-// rejected. A rejection would reach the router's error page and flash it.
+// Left pending rather than rejected so the router's error page does not flash during the reload.
 export function loadOrReload(load, win = window) {
 	return load().catch((err) => {
 		const reload = shouldReload({

@@ -27,7 +27,6 @@ const iconSx = {
 	mb: 0.5,
 };
 
-/** Shown instead of the table when the account has no stocks at all. */
 export default function EmptyPortfolio({ onAddStock }) {
 	const navigate = useNavigate();
 	const inputRef = useRef(null);

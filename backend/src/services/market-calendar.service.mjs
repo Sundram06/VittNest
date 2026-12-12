@@ -2,10 +2,7 @@ import fetch from "node-fetch";
 import { getAnalyticsToken } from "../providers/analytics-token.provider.mjs";
 import { logInfo, logError } from "../utils/logger.mjs";
 
-// ─── Hardcoded NSE holidays ───────────────────────────────────────────────────
-// These are the official NSE trading holidays published each year.
-// Update this map annually when NSE releases the next year's holiday calendar.
-// Dates are "YYYY-MM-DD" in IST (which is what users enter).
+// Official NSE trading holidays, IST dates. Add each year when NSE publishes its calendar.
 const HARDCODED_HOLIDAYS = {
 	2025: new Set([
 		"2025-02-26", // Mahashivratri
@@ -24,11 +21,11 @@ const HARDCODED_HOLIDAYS = {
 	2026: new Set([
 		"2026-01-26", // Republic Day
 		"2026-03-20", // Holi
-		"2026-03-30", // Id-Ul-Fitr (Ramzan Id) — subject to moon sighting
+		"2026-03-30", // Id-Ul-Fitr (Ramzan Id), subject to moon sighting
 		"2026-04-03", // Good Friday
 		"2026-04-14", // Dr. Baba Saheb Ambedkar Jayanti
 		"2026-05-01", // Maharashtra Day
-		"2026-06-17", // Bakri Id (Eid ul-Adha) — subject to moon sighting
+		"2026-06-17", // Bakri Id (Eid ul-Adha), subject to moon sighting
 		"2026-10-02", // Gandhi Jayanti
 		"2026-11-10", // Diwali - Laxmi Pujan (approx)
 		"2026-11-11", // Diwali - Balipratipada (approx)
@@ -37,10 +34,8 @@ const HARDCODED_HOLIDAYS = {
 	]),
 };
 
-// ─── Upstox API supplement ────────────────────────────────────────────────────
 const HOLIDAYS_URL = "https://api.upstox.com/v2/market/holidays/NSE";
 
-// Per-year API cache: { holidays: Set<"YYYY-MM-DD">, fetchedAt: number }
 const apiCache = new Map();
 
 async function fetchHolidaysFromApi(year) {
@@ -64,7 +59,6 @@ async function fetchHolidaysFromApi(year) {
 			return null;
 		}
 
-		// Parse dates robustly — handle "YYYY-MM-DD", "YYYY-MM-DDTHH:mm:ssZ", etc.
 		const holidays = new Set(
 			json.data
 				.map((h) => {
@@ -95,20 +89,8 @@ async function getApiHolidaysForYear(year) {
 	return holidays;
 }
 
-// ─── Public API ───────────────────────────────────────────────────────────────
-
-/**
- * Checks whether Indian stock markets (NSE/BSE) were open on the given date.
- *
- * Strategy:
- *   1. Block weekends — always reliable.
- *   2. Check the hardcoded NSE holiday list (primary source, always available).
- *   3. Supplement with the Upstox API for years not in the hardcoded list.
- *      If the API is unavailable for those years, we fail open rather than
- *      blocking users from recording trades.
- *
- * Returns { allowed: true } or { allowed: false, reason: string }.
- */
+// The hardcoded list is primary; the Upstox API supplements it and covers later years.
+// With neither available the check fails open rather than block users from recording trades.
 export async function checkTradingDate(date) {
 	const d = date instanceof Date ? date : new Date(date);
 
@@ -116,15 +98,14 @@ export async function checkTradingDate(date) {
 		return { allowed: false, reason: "Invalid date provided." };
 	}
 
-	// Dates are stored as UTC midnight — use UTC day to match
+	// Dates are stored as UTC midnight, so use the UTC day.
 	const day = d.getUTCDay();
 	if (day === 0) return { allowed: false, reason: "Indian stock markets are closed on Sundays." };
 	if (day === 6) return { allowed: false, reason: "Indian stock markets are closed on Saturdays." };
 
 	const year = d.getUTCFullYear();
-	const dateStr = d.toISOString().split("T")[0]; // "YYYY-MM-DD"
+	const dateStr = d.toISOString().split("T")[0];
 
-	// ── Hardcoded list (primary) ──────────────────────────────────────────────
 	const hardcoded = HARDCODED_HOLIDAYS[year];
 	if (hardcoded) {
 		if (hardcoded.has(dateStr)) {
@@ -133,7 +114,6 @@ export async function checkTradingDate(date) {
 				reason: `Indian stock markets were closed on ${formatDate(dateStr)} (public holiday). Please use a valid trading day.`,
 			};
 		}
-		// Year is covered by hardcoded list — also try API to catch anything we missed
 		const apiHolidays = await getApiHolidaysForYear(year);
 		if (apiHolidays?.has(dateStr)) {
 			return {
@@ -144,10 +124,8 @@ export async function checkTradingDate(date) {
 		return { allowed: true };
 	}
 
-	// ── API only (for years beyond hardcoded list) ────────────────────────────
 	const apiHolidays = await getApiHolidaysForYear(year);
 	if (apiHolidays === null) {
-		// API unavailable and no hardcoded data — fail open, log warning
 		logError("Market calendar unavailable for year, allowing trade without holiday check", { year, date: dateStr });
 		return { allowed: true };
 	}
@@ -161,7 +139,6 @@ export async function checkTradingDate(date) {
 }
 
 function formatDate(dateStr) {
-	// "2026-01-26" → "26 Jan 2026"
 	const d = new Date(dateStr + "T00:00:00Z");
 	return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
 }

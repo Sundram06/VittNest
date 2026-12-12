@@ -1,9 +1,6 @@
-// FROZEN COPY of src/utils/fifo-sell.mjs as it stood before the SellEvent ledger
-// refactor. Used only as a test oracle so replayLedger() provably keeps the same
-// allocation semantics (FIFO by day, pro-rata within a day). Do not edit.
+// Frozen copy of the original FIFO sell algorithm, the oracle replayLedger()
+// must match (FIFO by day, pro-rata within a day). Do not edit its logic.
 
-// Groups consecutive FIFO rows that share the same purchase date.
-// Same-day lots are treated as a single pool and consumed proportionally.
 function groupRowsByDate(rows) {
 	const groups = [];
 	let currentDateStr = null;
@@ -39,7 +36,6 @@ export const applyFifoSell = async ({ fifoRows, quantityToSell, sellingPrice, da
 	for (const group of dateGroups) {
 		if (remainingToSell <= 0) break;
 
-		// Only consider lots with remaining shares
 		const activeLots = group.filter(
 			(row) => row.quantity - (row.quantitySold || 0) > 0
 		);
@@ -57,7 +53,6 @@ export const applyFifoSell = async ({ fifoRows, quantityToSell, sellingPrice, da
 			const row = activeLots[i];
 			const available = row.quantity - (row.quantitySold || 0);
 
-			// Last active lot in the group absorbs any rounding remainder
 			const sellQty =
 				i === activeLots.length - 1
 					? toSellFromGroup - allocated

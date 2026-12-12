@@ -6,7 +6,6 @@ export const EXPORTS = {
 	transactions: { path: "/api/export/transactions.csv", fallbackName: "vittnest-transactions.csv" },
 };
 
-/** Fetches an export and hands it to the browser as a download. */
 export async function downloadExport(kind) {
 	const { path, fallbackName } = EXPORTS[kind];
 	const response = await apiFetch(path, { fallback: "Couldn't prepare the download. Try again." });

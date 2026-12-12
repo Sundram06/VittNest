@@ -7,12 +7,7 @@ const prefersReducedMotion = () =>
 	!("IntersectionObserver" in window) ||
 	window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-/**
- * Fades its children up as they scroll into view. Content is shown at once
- * when the browser has no IntersectionObserver or the visitor asks for
- * reduced motion, and the reveal starts slightly before the section is
- * reached, so nothing stays hidden for long.
- */
+// The reveal starts slightly before the section is reached, so nothing stays hidden for long.
 export default function RevealOnScroll({ children, sx }) {
 	const ref = useRef(null);
 	const [visible, setVisible] = useState(prefersReducedMotion);

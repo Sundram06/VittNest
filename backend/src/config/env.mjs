@@ -2,7 +2,6 @@ import dotenv from "dotenv";
 
 const nodeEnv = process.env.NODE_ENV || "development";
 
-// Keep current env file convention to avoid deployment surprises.
 dotenv.config({
 	path: nodeEnv === "production" ? ".env.production" : ".env.development",
 });

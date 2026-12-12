@@ -2,7 +2,6 @@ import { Box, Typography, useTheme } from "@mui/material";
 import PropTypes from "prop-types";
 import { percent, signedRupee, toneColor } from "../../util/format.mjs";
 
-/** Profit or loss with its percentage, tinted green, red or grey. */
 export default function PnlBadge({ value, pct, decimals = 0 }) {
 	const theme = useTheme();
 	const accent = toneColor(value, theme);

@@ -1,8 +1,5 @@
-// CSV output helpers. Pure: no database, no I/O.
-
-// A cell starting with = + - @ (or tab / CR) is run as a formula by Excel and
-// Sheets. Prefix those with ' so a symbol or note can't execute. Numbers are
-// written as numbers, so negative P&L stays numeric.
+// Excel and Sheets run a cell starting with = + - @ (or tab, CR) as a formula,
+// so those get a ' prefix. Numbers bypass it, so negative P&L stays numeric.
 export function csvCell(value) {
 	if (value === null || value === undefined) return "";
 	if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
@@ -14,12 +11,7 @@ export function csvCell(value) {
 export const toCsv = (header, rows) =>
 	[header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
 
-/**
- * Reads CSV text into row objects keyed by header name. Handles quoted fields
- * containing commas, quotes and newlines, and tolerates CRLF and a leading BOM.
- * Header names are lowercased with spaces turned into underscores, so
- * "Trade Date" and "trade_date" both arrive as trade_date.
- */
+// Header names are normalised, so "Trade Date" and "trade_date" both arrive as trade_date.
 export function parseCsv(text) {
 	const rows = [];
 	let row = [];

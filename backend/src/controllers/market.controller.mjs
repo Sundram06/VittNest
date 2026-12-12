@@ -8,11 +8,8 @@ export const getInstrumentSearch = async (req, res) => {
 	return res.json(results);
 };
 
-/**
- * GET /api/market/history/:instrument?range=1Y
- * `:instrument` is either an instrument key ("NSE_EQ|INE009A01021", URL-encoded)
- * or a bare trading symbol ("INFY") for stocks that pre-date Phase 1.
- */
+// `:instrument` is a URL-encoded instrument key, or a bare trading symbol for
+// stocks saved without one.
 export const getPriceHistory = async (req, res) => {
 	const raw = decodeURIComponent(req.params.instrument ?? "").trim();
 	if (!raw) throw new AppError("Instrument is required", 400);

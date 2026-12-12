@@ -1,5 +1,5 @@
-// Service-level tests against a real (in-memory) MongoDB replica set, so the
-// transaction, bulkWrite and legacy-derivation paths actually run.
+// An in-memory replica set, so the transaction, bulkWrite and legacy-derivation
+// paths actually run.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import mongoose from "mongoose";
 import { MongoMemoryReplSet } from "mongodb-memory-server-core";

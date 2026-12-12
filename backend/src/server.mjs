@@ -32,19 +32,16 @@ const start = async () => {
 		logInfo("Server running", { port: env.PORT });
 	});
 
-	// Wire subscription changes (new stock added) → subscribe on WS + seed LTP via REST
 	subscriptionService.onSubscriptionChange((keys) => {
 		subscribe(keys);
 		fetchAndCacheLTP(keys);
 	});
 
-	// Sync active instruments from DB, seed last-known LTP via REST, then open WebSocket
 	try {
 		const keys = await subscriptionService.syncFromDB();
 		logInfo("Subscription sync complete", { instruments: keys.length });
-		// Seed cache with last traded prices so dashboard shows data even on market-off days
+		// The socket sends nothing while the market is closed, so seed prices via REST.
 		await fetchAndCacheLTP(keys);
-		// WebSocket connects and subscribes for live updates during market hours
 		await connectUpstox();
 	} catch (err) {
 		logError("Failed to initialize market data feed", { message: err.message });

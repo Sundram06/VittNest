@@ -10,7 +10,6 @@ import AddIcon from "@mui/icons-material/Add";
 import SearchIcon from "@mui/icons-material/Search";
 import ImportExportMenu from "./ImportExportMenu";
 
-// ─── Pill toggle (Active / Dormant) ─────────────────────────────────────────
 function SegmentedToggle({ value, onChange }) {
 	const theme = useTheme();
 	const options = [
@@ -65,7 +64,6 @@ function SegmentedToggle({ value, onChange }) {
 	);
 }
 
-// ─── Main component ──────────────────────────────────────────────────────────
 export default function PortfolioHeader({
 	search,
 	onSearchChange,
@@ -86,10 +84,8 @@ export default function PortfolioHeader({
 					borderColor: "divider",
 				}}
 			>
-				{/* Pill toggle */}
 				<SegmentedToggle value={tab} onChange={onTabChange} />
 
-				{/* Search — grows to fill space */}
 				<TextField
 					size="small"
 					variant="outlined"
@@ -118,7 +114,7 @@ export default function PortfolioHeader({
 
 				<ImportExportMenu />
 
-				{/* Add Stock — desktop only (mobile uses FAB) */}
+				{/* On mobile the floating add button takes its place. */}
 				<Button
 					variant="contained"
 					color="primary"

@@ -2,10 +2,7 @@ import { FileFormatError } from "../file-format.mjs";
 import * as vittnest from "./vittnest.parser.mjs";
 import * as zerodha from "./zerodha.parser.mjs";
 
-// Every importable file becomes the same thing: a list of CanonicalTrade.
-// Whatever the source, the rest of the pipeline (dedupe, simulate, preview,
-// commit) sees only this shape.
-//
+// Every parser yields CanonicalTrade[], the only shape the rest of the pipeline sees:
 //   CanonicalTrade = {
 //     stockName,                      normalised symbol, e.g. "INFY"
 //     isin?, exchange?, instrumentKey?,
@@ -16,12 +13,8 @@ import * as zerodha from "./zerodha.parser.mjs";
 //     externalOrderId?,               fills of one order share this
 //     isEstimatedDate?                true when the file gave a day, not a time
 //   }
-//
-// A parser exports claims(content) to say it recognises the raw file text, and
-// parse(content) returning { source, exportedAt, trades, matching }. `matching`
-// is "exact" when the file came from this app and timestamps line up, or "day"
-// for a broker file, where the same trade typed in by hand sits at midnight
-// with a rounded price.
+// A parser exports claims(content) and parse(content) -> { source, exportedAt, trades, matching };
+// see matching.mjs for the "exact" and "day" rules.
 const PARSERS = [vittnest, zerodha];
 
 export function parsePortfolioFile(content) {

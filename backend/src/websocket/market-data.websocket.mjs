@@ -7,13 +7,13 @@ import { portfolioEvents } from "../services/portfolio-events.mjs";
 import { logInfo, logError } from "../utils/logger.mjs";
 import { clientIp } from "../utils/client-ip.mjs";
 
-// The only client message is { type: "auth", token }; anything larger is refused
-// by ws before it is read, so an anonymous socket cannot make the server buffer it.
+// The only client message is the auth frame; ws refuses anything larger before
+// reading it, so an anonymous socket cannot make the server buffer it.
 const MAX_MESSAGE_BYTES = 4 * 1024;
 const AUTH_TIMEOUT_MS = 5000;
 const UNAUTHORIZED = 4001;
-// Sockets are opened before login is checked, so each address gets a cap.
-// Generous enough for a shared office or college network.
+// Sockets open before login is checked, so each address is capped; generous
+// enough for a shared office or college network.
 const MAX_SOCKETS_PER_IP = 20;
 const TRY_AGAIN_LATER = 1013;
 const openSocketsByIp = new Map();
@@ -21,7 +21,6 @@ const openSocketsByIp = new Map();
 let wss = null;
 let stopListening = () => {};
 
-/** Cached prices for the symbols this client's user holds. */
 const feedsFor = (symbols) => {
 	const feeds = {};
 	for (const [key, data] of Object.entries(marketCache.getAll())) {
@@ -101,7 +100,6 @@ export const initInternalWebSocket = (httpServer) => {
 		});
 	});
 
-	// Each price goes only to clients whose user holds that stock.
 	const onPrice = (instrumentKey, data) => {
 		if (wss.clients.size === 0) return;
 		const symbol = subscriptionService.symbolForKey(instrumentKey);
@@ -113,7 +111,6 @@ export const initInternalWebSocket = (httpServer) => {
 		}
 	};
 
-	// A newly added stock: reload that user's symbols and send what is already cached.
 	const onHoldingsChanged = async (userId) => {
 		for (const client of wss.clients) {
 			if (!client.authenticated || client.userId !== userId) continue;

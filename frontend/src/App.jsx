@@ -68,7 +68,6 @@ function App() {
 				const decoded = jwtDecode(token);
 				dispatch(login({ user: { _id: decoded.userId }, token }));
 			} catch (e) {
-				// Optionally clear token if invalid
 				localStorage.removeItem("token");
 			}
 		}
@@ -78,9 +77,6 @@ function App() {
 			scheduleTokenExpiryTimer(token);
 		} else {
 			clearTokenExpiryTimer();
-			// A token we hold but can no longer use ends the session. This used
-			// to happen implicitly inside checkTokenExpiry; it is explicit now
-			// so that the same check can run on every API call without one.
 			if (status !== "missing") expireSession(status);
 		}
 

@@ -15,11 +15,8 @@ function createTransport() {
 	});
 }
 
-/**
- * Sends one email. Without Gmail credentials nothing is sent; in development
- * the link is logged so sign-up and reset can still be tested locally. Links
- * carry live tokens, so they are never logged in production.
- */
+// Links carry live tokens, so they are logged (when nothing can be sent) only
+// outside production.
 async function sendEmail({ to, subject, html, link, replyTo }) {
 	const transporter = createTransport();
 
@@ -67,8 +64,7 @@ export const sendVerificationEmail = ({ to, verifyUrl }) =>
 		`,
 	});
 
-// Sent instead of a reset link when the account signs in with Google, so the
-// forgot-password response can stay the same for every address.
+// Lets forgot-password answer the same for every address, Google accounts included.
 export const sendGoogleAccountNotice = ({ to, loginUrl }) =>
 	sendEmail({
 		to,
@@ -82,8 +78,6 @@ export const sendGoogleAccountNotice = ({ to, loginUrl }) =>
 		`,
 	});
 
-// Visitor input goes into HTML, so every field is escaped. Replying to the
-// email answers the visitor directly.
 export const sendContactMessage = ({ to, name, email, message }) =>
 	sendEmail({
 		to,

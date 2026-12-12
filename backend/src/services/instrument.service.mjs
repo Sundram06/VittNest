@@ -5,16 +5,11 @@ import { logError, logInfo } from "../utils/logger.mjs";
 import { TtlCache } from "../utils/ttl-cache.mjs";
 
 const SEARCH_URL = "https://api.upstox.com/v2/instruments/search";
-const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+const CACHE_TTL_MS = 60 * 60 * 1000;
 
-// Per-query cache: normalizedQuery → results. Capped so distinct queries cannot grow memory without bound.
+// Capped so distinct queries cannot grow memory without bound.
 const searchCache = new TtlCache({ maxEntries: 500, ttlMs: CACHE_TTL_MS });
 
-/**
- * Search instruments via Upstox Instrument Search API (v2).
- * Falls back to local instruments.json if the API call fails.
- * Results cached per query for 1 hour.
- */
 export const searchInstruments = async (query) => {
 	const key = query.toLowerCase().trim();
 
@@ -59,7 +54,6 @@ export const searchInstruments = async (query) => {
 	}
 };
 
-// Local fallback — searches instruments.json in-memory
 const localSearch = (q) => {
 	const results = [];
 	for (const i of instruments) {

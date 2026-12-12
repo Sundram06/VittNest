@@ -7,10 +7,6 @@ import { FileFormatError, hashContent, normalizeSymbol } from "./file-format.mjs
 import { parsePortfolioFile } from "./parsers/index.mjs";
 import { dedupe, tradeKey } from "./matching.mjs";
 
-// Works out what an import would do without writing anything. Each option the
-// user can pick is replayed through the ledger, so the preview shows the
-// numbers a commit would write.
-
 const { ObjectId } = mongoose.Types;
 const round2 = (n) => Number(n.toFixed(2));
 
@@ -36,8 +32,7 @@ const toEvent = (t, importBatchId) => ({
 	...(importBatchId && { importBatchId }),
 });
 
-// Ledger order is date, then insertion order. New ObjectIds sort after stored
-// ones, which is where these rows will land once inserted.
+// Ledger order is date, then _id. New ObjectIds sort after stored ones, as they will once inserted.
 const sortLots = (lots) =>
 	[...lots].sort((a, b) => new Date(a.date) - new Date(b.date) || String(a._id).localeCompare(String(b._id)));
 
@@ -61,11 +56,8 @@ const simulate = (lots, events) => {
 		: { ok: true, after: summarise(lots, events, result), lots, events, result };
 };
 
-/**
- * Applies the broker's own figures to a row the user had entered by hand. The
- * file is the record of what the exchange did, so its price and fill time win,
- * and the trade id is kept so a re-import recognises the row immediately.
- */
+// The broker file is the source of truth: its price and fill time replace the hand-typed
+// values, and its trade id is kept so a re-import matches the row exactly.
 const applyMatch = ({ stored, fills, price }, priceField) => {
 	const earliest = fills.reduce((a, b) => (a.date <= b.date ? a : b));
 	return {
@@ -86,7 +78,6 @@ const describeMatch = ({ stored, fills, price }, priceField) => ({
 	to: { date: fills.reduce((a, b) => (a.date <= b.date ? a : b)).date, price },
 });
 
-/** What the file would do to one stock, under each option. */
 export function planStock({ stockName, trades, stored, importBatchId, matching = "exact" }) {
 	const fileBuys = trades.filter((t) => t.side === "BUY");
 	const fileSells = trades.filter((t) => t.side === "SELL");
@@ -132,7 +123,6 @@ export function planStock({ stockName, trades, stored, importBatchId, matching =
 	];
 	const nothingNew = buys.fresh.length === 0 && sells.fresh.length === 0 && corrections.length === 0;
 
-	// Rows the file corrected are replayed with the broker's figures.
 	const correctedLots = new Map(buys.matched.map((m) => [String(m.stored._id), applyMatch(m, "avgPrice")]));
 	const correctedSells = new Map(sells.matched.map((m) => [String(m.stored._id), applyMatch(m, "price")]));
 	const mergedLots = stored.lots.map((row) => correctedLots.get(String(row._id)) ?? row);
@@ -179,7 +169,6 @@ function parseOrThrow(content) {
 	}
 }
 
-/** The whole file against the whole portfolio. Writes nothing. */
 export async function planImport(userId, content, { session = null, importBatchId } = {}) {
 	const parsed = parseOrThrow(content);
 
@@ -222,8 +211,7 @@ export async function planImport(userId, content, { session = null, importBatchI
 	};
 }
 
-// The plan holds Mongoose documents the commit needs, which must not reach
-// the client.
+// The plan holds Mongoose documents the commit needs; they must not reach the client.
 const publicOption = (opt) => (opt.ok ? { ok: true, after: opt.after } : { ok: false, reason: opt.reason });
 
 export async function previewImport(userId, { fileName, content }) {

@@ -10,7 +10,6 @@ export const UNDO_WINDOW_DAYS = 7;
 const UNDO_WINDOW_MS = UNDO_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 const { ObjectId } = mongoose.Types;
 
-/** An ImportBatch as the client sees it: counts, not snapshots. */
 export function describeBatch(b) {
 	const count = (action) => b.entries.filter((e) => e.action === action).length;
 	const undoExpiresAt = new Date(new Date(b.createdAt).getTime() + UNDO_WINDOW_MS);
@@ -45,10 +44,7 @@ export async function listImports(userId) {
 	return batches.map(describeBatch);
 }
 
-/**
- * Puts every stock the import touched back the way it was. Refused when a
- * stock changed after the import, because restoring it would drop that change.
- */
+// Refused when a stock changed after the import, because restoring it would drop that change.
 export async function undoImport(userId, batchId) {
 	if (!ObjectId.isValid(batchId)) throw new AppError("Import not found", 404);
 	const found = await ImportBatch.findOne({ _id: batchId, userId }).select("status createdAt").lean();

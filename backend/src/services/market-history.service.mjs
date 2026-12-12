@@ -5,9 +5,9 @@ import { logError, logInfo } from "../utils/logger.mjs";
 import { TtlCache } from "../utils/ttl-cache.mjs";
 
 const CANDLE_URL = "https://api.upstox.com/v3/historical-candle";
-const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour — daily candles change once per trading day
+const CACHE_TTL_MS = 60 * 60 * 1000;
 
-// Calendar days to look back per range. ALL = 5 years (Upstox serves this in one call).
+// Calendar days per range. Upstox serves 5 years in one call.
 export const RANGE_DAYS = {
 	"1W": 7,
 	"1M": 30,
@@ -17,16 +17,12 @@ export const RANGE_DAYS = {
 	ALL: 365 * 5,
 };
 
-// instrumentKey|range → candles. Capped: an ALL series is ~1,240 candles.
+// Capped because an ALL series is about 1,240 candles.
 const historyCache = new TtlCache({ maxEntries: 200, ttlMs: CACHE_TTL_MS });
 
 const toIsoDate = (d) => d.toISOString().split("T")[0];
 
-/**
- * Upstox returns candles newest-first as
- *   [timestamp, open, high, low, close, volume, oi]
- * Normalise to ascending [{ date: "YYYY-MM-DD", price: close, open, high, low, volume }].
- */
+// Upstox returns candles newest-first as [timestamp, open, high, low, close, volume, oi].
 export const normalizeCandles = (candles) => {
 	if (!Array.isArray(candles)) return [];
 	const rows = [];
@@ -41,14 +37,6 @@ export const normalizeCandles = (candles) => {
 	return rows;
 };
 
-/**
- * Fetch daily close prices for an instrument from Upstox historical candle API.
- * Cached per instrumentKey+range for 1 hour.
- *
- * @param {string} instrumentKey e.g. "NSE_EQ|INE009A01021"
- * @param {"1W"|"1M"|"3M"|"6M"|"1Y"|"ALL"} range
- * @param {{ now?: Date }} [opts] injectable clock for tests
- */
 export const fetchPriceHistory = async (instrumentKey, range = "ALL", opts = {}) => {
 	const days = RANGE_DAYS[range];
 	if (!days) throw new AppError(`Unsupported range '${range}'`, 400);
@@ -100,5 +88,4 @@ export const fetchPriceHistory = async (instrumentKey, range = "ALL", opts = {})
 	return data;
 };
 
-/** Test helper — clears the in-memory cache. */
 export const clearPriceHistoryCache = () => historyCache.clear();

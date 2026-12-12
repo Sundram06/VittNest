@@ -35,9 +35,8 @@ const googleAuthEnabled = Boolean(
 	env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_REDIRECT_URI,
 );
 
-// Login counts only failures per account, so a user who types the password
-// right is never locked out by their own sign-ins. Emails cost real sends from
-// the Gmail account, so those routes are the tightest.
+// Login counts only failures per account, so correct sign-ins never lock a user
+// out. Emails are real sends from the Gmail account, so those are the tightest.
 const limits = {
 	loginPerIp: rateLimit({ windowMinutes: 15, limit: 50 }),
 	loginPerAccount: rateLimit({ windowMinutes: 15, limit: 10, by: "email", countFailuresOnly: true }),
@@ -106,10 +105,8 @@ if (googleAuthEnabled) {
 			session: false,
 		}),
 		asyncHandler(googleOAuthCallback),
-		// failureRedirect covers a declined sign-in, not a thrown one: if the
-		// token exchange with Google fails (network, clock, revoked secret) the
-		// user would otherwise see a raw 500. Send them back to the login page
-		// with something they can act on; the cause is in the server log.
+		// failureRedirect covers a declined sign-in, not a thrown one: a failed token
+		// exchange with Google would otherwise show the user a raw 500.
 		(err, req, res, next) => {
 			if (res.headersSent) return next(err);
 			logError("Google sign-in failed", {

@@ -1,5 +1,3 @@
-// App-wide protections that need no database: headers, body limits, and
-// routes that must be closed or gone.
 import { describe, expect, it, vi } from "vitest";
 import request from "supertest";
 

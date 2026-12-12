@@ -1,5 +1,4 @@
-// Per-user limits on routes that call Upstox or do heavy work. Each test uses
-// its own user ids, because the counters live for the whole file.
+// Each test uses its own user ids because the counters live for the whole file.
 import { describe, expect, it, vi } from "vitest";
 import request from "supertest";
 
@@ -29,7 +28,6 @@ vi.mock("../../src/services/auth-token.service.mjs", () => ({
 const { createApp } = await import("../../src/app.mjs");
 const app = createApp();
 
-/** Sends `count` requests as `user` and returns their status codes. */
 async function statuses(count, user, send) {
 	const codes = [];
 	for (let i = 0; i < count; i += 1) codes.push((await send(user)).status);
@@ -58,7 +56,6 @@ describe("per-user rate limits", () => {
 		expect(blocked.status).toBe(429);
 		expect(blocked.body.code).toBe("RATE_LIMITED");
 
-		// Another user keeps their own budget.
 		expect((await send(`${label}-other`)).status).toBeLessThan(400);
 	});
 

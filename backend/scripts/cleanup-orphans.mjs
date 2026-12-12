@@ -1,13 +1,5 @@
-// Removes data nothing can reach any more.
-//
-//   npm run cleanup:orphans            dry run: lists what would go
-//   npm run cleanup:orphans -- --apply deletes, after saving a JSON backup
-//
-// "Orphaned" means:
-//   - stocks whose user no longer exists, plus their history and sell events;
-//   - history rows and sell events whose stock no longer exists.
-// Nobody can log in to see any of it, and it skews whole-database checks.
-// Deletes run in one transaction; the backup file lets you restore by hand.
+// Removes stocks of deleted users (with their history and sell events) and history or sell
+// events whose stock is gone. Dry run by default; --apply deletes after a JSON backup.
 import fs from "node:fs";
 import path from "node:path";
 import mongoose from "mongoose";

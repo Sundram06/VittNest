@@ -39,7 +39,6 @@ const authSlice = createSlice({
 			state.logoutMessage = null;
 		},
 		login: (state, action) => {
-			// Accept either {user, token} or user (for compatibility)
 			if (action.payload.user && action.payload.token) {
 				state.user = action.payload.user;
 				state.token = action.payload.token;
@@ -48,16 +47,15 @@ const authSlice = createSlice({
 			}
 			state.logoutMessage = null;
 			state.sessionActive = "active";
-			state.isAuthLoading = false; // <-- Ensure loading is false after login
+			state.isAuthLoading = false;
 		},
 		logout(state, action) {
 			state.user = null;
 			state.token = null;
 			state.logoutMessage = action.payload?.message || "Logged out";
 			state.sessionActive = action.payload?.sessionActive || "loggedout";
-			state.isAuthLoading = false; // <-- Ensure loading is false after logout
+			state.isAuthLoading = false;
 		},
-		// A renewed token for the same signed-in user.
 		tokenRenewed: (state, action) => {
 			state.token = action.payload;
 		},

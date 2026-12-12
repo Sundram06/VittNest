@@ -5,5 +5,5 @@ export const createStockSchema = z.object({
 	quantity: z.coerce.number({ message: "quantity must be a number" }),
 	avgPrice: z.coerce.number({ message: "avgPrice must be a number" }),
 	date: z.coerce.date().optional(),
-	instrumentKey: z.string().optional(), // e.g. "NSE_EQ|INE009A01021" from instrument search
+	instrumentKey: z.string().optional(),
 });

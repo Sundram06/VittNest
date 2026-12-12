@@ -8,7 +8,6 @@ const LINKS = [
 	{ label: "Contact", to: "/contact" },
 ];
 
-/** Footer for the public pages: landing, legal and contact. */
 export default function SiteFooter() {
 	const { teal, border, textSecondary } = useLandingTokens();
 	const linkSx = {
