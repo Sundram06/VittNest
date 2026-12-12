@@ -98,14 +98,14 @@ describe("export → import round trip", () => {
 		await seedAlice();
 		const content = await fileOf(alice);
 
-		const preview = await previewImport(bob, { fileName: "backup.json", content });
+		const preview = await previewImport(bob, { files: [{ fileName: "backup.json", content }] });
 		expect(preview.stocks.map((s) => [s.stockName, s.status])).toEqual([
 			["HDFCBANK", "new"],
 			["INFY", "new"],
 			["TCS", "new"],
 		]);
 
-		const { batch } = await commitImport(bob, { fileName: "backup.json", content });
+		const { batch } = await commitImport(bob, { files: [{ fileName: "backup.json", content }] });
 		expect(batch.stocks.created).toBe(3);
 		expect(await portfolioOf(bob)).toEqual(await portfolioOf(alice));
 
@@ -120,10 +120,10 @@ describe("export → import round trip", () => {
 		const before = await portfolioOf(alice);
 		const content = await fileOf(alice);
 
-		const preview = await previewImport(alice, { content });
+		const preview = await previewImport(alice, { files: [{ content }] });
 		expect(preview.stocks.every((s) => s.status === "unchanged")).toBe(true);
 
-		const res = await commitImport(alice, { content });
+		const res = await commitImport(alice, { files: [{ content }] });
 		expect(res.batch).toBeNull();
 		expect(await portfolioOf(alice)).toEqual(before);
 		expect(await ImportBatch.countDocuments()).toBe(0);
@@ -132,8 +132,8 @@ describe("export → import round trip", () => {
 	it("flags a file that was already imported", async () => {
 		await seedAlice();
 		const content = await fileOf(alice);
-		await commitImport(bob, { content });
-		const preview = await previewImport(bob, { content });
+		await commitImport(bob, { files: [{ content }] });
+		const preview = await previewImport(bob, { files: [{ content }] });
 		expect(preview.alreadyImported).not.toBeNull();
 	});
 });
@@ -145,7 +145,7 @@ describe("merging into an existing portfolio", () => {
 		// Bob already has the first INFY buy, typed in by hand.
 		await buy(bob, "INFY", "2025-01-02", 10, 100);
 
-		const preview = await previewImport(bob, { content });
+		const preview = await previewImport(bob, { files: [{ content }] });
 		const infy = preview.stocks.find((s) => s.stockName === "INFY");
 		expect(infy).toMatchObject({
 			status: "merge",
@@ -154,7 +154,7 @@ describe("merging into an existing portfolio", () => {
 		});
 		expect(infy.options.merge.after).toMatchObject({ quantity: 10, lots: 3, sells: 2 });
 
-		await commitImport(bob, { content });
+		await commitImport(bob, { files: [{ content }] });
 		expect((await portfolioOf(bob)).INFY).toEqual((await portfolioOf(alice)).INFY);
 	});
 
@@ -167,18 +167,19 @@ describe("merging into an existing portfolio", () => {
 		await buy(bob, "SBIN", "2025-01-01", 10, 500);
 		await sell(bob, "SBIN", "2025-01-15", 10, 550);
 
-		const preview = await previewImport(bob, { content: file });
+		const preview = await previewImport(bob, { files: [{ content: file }] });
 		const sbin = preview.stocks[0];
 		expect(sbin.status).toBe("conflict");
 		expect(sbin.defaultChoice).toBeNull();
 		expect(sbin.options.merge.ok).toBe(false);
-		expect(sbin.options.merge.reason).toMatch(/needs more shares/);
+		expect(sbin.options.merge.reason).toMatch(/no buy before the sale of 10 on 2025-02-01/);
+		expect(sbin.options.merge.missing).toEqual({ before: "2025-02-01", quantity: 10 });
 
 		const bobBefore = await portfolioOf(bob);
-		await expect(commitImport(bob, { content: file })).rejects.toMatchObject({ statusCode: 409 });
+		await expect(commitImport(bob, { files: [{ content: file }] })).rejects.toMatchObject({ statusCode: 409 });
 		expect(await portfolioOf(bob)).toEqual(bobBefore);
 
-		const res = await commitImport(bob, { content: file, choices: { SBIN: "keep" } });
+		const res = await commitImport(bob, { files: [{ content: file }], choices: { SBIN: "keep" } });
 		expect(res.batch).toBeNull();
 	});
 });
@@ -192,7 +193,7 @@ describe("undo", () => {
 		const before = await portfolioOf(bob);
 		const rawBefore = await History.find({ userId: bob }).sort({ _id: 1 }).lean();
 
-		const { batch } = await commitImport(bob, { content, choices: { INFY: "replace" } });
+		const { batch } = await commitImport(bob, { files: [{ content }], choices: { INFY: "replace" } });
 		expect(batch.stocks).toMatchObject({ created: 2, replaced: 1 });
 		expect((await portfolioOf(bob)).INFY).toEqual((await portfolioOf(alice)).INFY);
 
@@ -208,7 +209,7 @@ describe("undo", () => {
 
 	it("refuses when a stock changed after the import", async () => {
 		await seedAlice();
-		const { batch } = await commitImport(bob, { content: await fileOf(alice) });
+		const { batch } = await commitImport(bob, { files: [{ content: await fileOf(alice) }] });
 		await buy(bob, "HDFCBANK", "2025-05-01", 1, 1700);
 
 		await expect(undoImport(bob, batch.id)).rejects.toThrow(/HDFCBANK changed after this import/);
@@ -217,7 +218,7 @@ describe("undo", () => {
 
 	it("won't undo another user's import", async () => {
 		await seedAlice();
-		const { batch } = await commitImport(bob, { content: await fileOf(alice) });
+		const { batch } = await commitImport(bob, { files: [{ content: await fileOf(alice) }] });
 		await expect(undoImport(alice, batch.id)).rejects.toMatchObject({ statusCode: 404 });
 	});
 });
@@ -229,9 +230,9 @@ describe("replace everything", () => {
 		await buy(bob, "WIPRO", "2025-01-01", 10, 400);
 		const before = await portfolioOf(bob);
 
-		await expect(commitImport(bob, { content, replaceAll: true })).rejects.toMatchObject({ statusCode: 400 });
+		await expect(commitImport(bob, { files: [{ content }], replaceAll: true })).rejects.toMatchObject({ statusCode: 400 });
 
-		const { batch } = await commitImport(bob, { content, replaceAll: true, confirmReplaceAll: "REPLACE" });
+		const { batch } = await commitImport(bob, { files: [{ content }], replaceAll: true, confirmReplaceAll: "REPLACE" });
 		expect(batch.stocks).toMatchObject({ created: 3, deleted: 1 });
 		expect(await portfolioOf(bob)).toEqual(await portfolioOf(alice));
 
@@ -255,7 +256,7 @@ describe("file checks", () => {
 			/not a valid date/,
 		],
 	])("rejects %s with a readable message", async (_label, content, message) => {
-		await expect(previewImport(bob, { content })).rejects.toMatchObject({ statusCode: 400, message: expect.stringMatching(message) });
+		await expect(previewImport(bob, { files: [{ content }] })).rejects.toMatchObject({ statusCode: 400, message: expect.stringMatching(message) });
 	});
 });
 

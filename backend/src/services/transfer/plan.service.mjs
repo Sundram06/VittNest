@@ -44,16 +44,28 @@ const summarise = (lots, events, result) => ({
 	sells: events.length,
 });
 
-const shortfallReason = (shortfall) => {
-	const day = new Date(shortfall.date).toISOString().slice(0, 10);
-	return `The sale of ${shortfall.requested} on ${day} needs more shares than were bought before it (only ${shortfall.filled} available).`;
+// Shares from an IPO allotment, bonus, split or transfer never appear in a tradebook,
+// so a sale of them looks like selling shares that were never bought.
+const shortfallReason = ({ date, requested, filled }) => {
+	const day = new Date(date).toISOString().slice(0, 10);
+	const lead =
+		filled === 0
+			? `There is no buy before the sale of ${requested} on ${day}.`
+			: `The sale of ${requested} on ${day} needs ${requested - filled} more shares than were bought before it.`;
+	return `${lead} Shares from an IPO allotment, bonus, split or transfer are not in a broker tradebook: add that report too, or add the buy by hand.`;
 };
 
 const simulate = (lots, events) => {
 	const result = replayFor({ lots, events });
-	return result.shortfall
-		? { ok: false, reason: shortfallReason(result.shortfall), lots, events }
-		: { ok: true, after: summarise(lots, events, result), lots, events, result };
+	if (!result.shortfall) return { ok: true, after: summarise(lots, events, result), lots, events, result };
+	const { date, requested, filled } = result.shortfall;
+	return {
+		ok: false,
+		reason: shortfallReason(result.shortfall),
+		missing: { before: new Date(date).toISOString().slice(0, 10), quantity: requested - filled },
+		lots,
+		events,
+	};
 };
 
 // The broker file is the source of truth: its price and fill time replace the hand-typed
@@ -160,17 +172,77 @@ export function planStock({ stockName, trades, stored, importBatchId, matching =
 	};
 }
 
-function parseOrThrow(content) {
+function parseOrThrow({ fileName, content }, labelled) {
 	try {
 		return parsePortfolioFile(content);
 	} catch (err) {
-		if (err instanceof FileFormatError) throw new AppError(err.message, 400);
+		if (err instanceof FileFormatError) {
+			throw new AppError(labelled ? `${fileName || "One of the files"}: ${err.message}` : err.message, 400);
+		}
 		throw err;
 	}
 }
 
-export async function planImport(userId, content, { session = null, importBatchId } = {}) {
-	const parsed = parseOrThrow(content);
+const addSkipped = (total, skipped) => {
+	if (!skipped) return total;
+	const sum = { ...(total ?? {}) };
+	for (const [reason, count] of Object.entries(skipped)) sum[reason] = (sum[reason] ?? 0) + count;
+	return sum;
+};
+
+/**
+ * Parses every file and returns one combined trade list, so reports that
+ * belong together (an equity tradebook and an IPO allotment report) can be
+ * imported at once, in any order. The same file added twice is read once,
+ * and a broker trade in two overlapping reports is kept once.
+ */
+export function parseFiles(files) {
+	const seenFiles = new Set();
+	const parsed = [];
+	for (const file of files) {
+		const hash = hashContent(file.content);
+		if (seenFiles.has(hash)) continue;
+		seenFiles.add(hash);
+		parsed.push({ hash, ...parseOrThrow(file, files.length > 1) });
+	}
+
+	if (new Set(parsed.map((p) => p.source)).size > 1) {
+		throw new AppError("Import broker tradebooks and VittNest backups separately.", 400);
+	}
+	if (parsed.length > 1 && parsed[0].source === "VITTNEST") {
+		throw new AppError("Import one VittNest backup at a time.", 400);
+	}
+
+	const seenTrades = new Set();
+	const trades = [];
+	let skipped = null;
+	for (const p of parsed) {
+		skipped = addSkipped(skipped, p.skipped);
+		for (const t of p.trades) {
+			if (t.externalTradeId) {
+				const key = `${t.stockName}|${t.side}|${t.externalTradeId}`;
+				if (seenTrades.has(key)) continue;
+				seenTrades.add(key);
+			}
+			trades.push(t);
+		}
+	}
+
+	return {
+		source: parsed[0].source,
+		exportedAt: parsed[0].exportedAt,
+		matching: parsed[0].matching,
+		skipped,
+		trades,
+		// One file keeps its own hash, so a re-import of it is still recognised.
+		fileHash: parsed.length === 1 ? parsed[0].hash : hashContent(parsed.map((p) => p.hash).sort().join("|")),
+	};
+}
+
+export const describeFiles = (files) => files.map((f) => f.fileName).filter(Boolean).join(", ");
+
+export async function planImport(userId, files, { session = null, importBatchId } = {}) {
+	const parsed = parseFiles(files);
 
 	const byName = new Map();
 	for (const t of parsed.trades) {
@@ -204,24 +276,25 @@ export async function planImport(userId, content, { session = null, importBatchI
 		source: parsed.source,
 		exportedAt: parsed.exportedAt,
 		matching: parsed.matching,
-		skipped: parsed.skipped ?? null,
-		fileHash: hashContent(content),
+		skipped: parsed.skipped,
+		fileHash: parsed.fileHash,
 		stocks,
 		untouched,
 	};
 }
 
 // The plan holds Mongoose documents the commit needs; they must not reach the client.
-const publicOption = (opt) => (opt.ok ? { ok: true, after: opt.after } : { ok: false, reason: opt.reason });
+const publicOption = (opt) =>
+	opt.ok ? { ok: true, after: opt.after } : { ok: false, reason: opt.reason, missing: opt.missing ?? null };
 
-export async function previewImport(userId, { fileName, content }) {
-	const plan = await planImport(userId, content);
+export async function previewImport(userId, { files }) {
+	const plan = await planImport(userId, files);
 	const previous = await ImportBatch.findOne({ userId, fileHash: plan.fileHash, status: "COMMITTED" })
 		.select("createdAt fileName")
 		.lean();
 
 	return {
-		fileName: fileName ?? "",
+		fileName: describeFiles(files),
 		source: plan.source,
 		exportedAt: plan.exportedAt,
 		alreadyImported: previous ? { batchId: previous._id, createdAt: previous.createdAt } : null,

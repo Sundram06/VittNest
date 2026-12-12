@@ -24,6 +24,8 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import UploadFileIcon from "@mui/icons-material/UploadFileOutlined";
 import InsertDriveFileIcon from "@mui/icons-material/InsertDriveFileOutlined";
 import { commitImport, listImports, previewImport, undoImport } from "../util/api/transfer.mjs";
+import { createStock } from "../util/api/stocks.mjs";
+import AddStock from "../component/AddStock";
 import { rupee, signedRupee } from "../util/format.mjs";
 
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -62,13 +64,12 @@ function optionsFor(stock) {
 	return list;
 }
 
-function DropZone({ onFile, busy }) {
+function DropZone({ onFiles, busy }) {
 	const inputRef = useRef(null);
 	const [over, setOver] = useState(false);
 
 	const take = (files) => {
-		const file = files?.[0];
-		if (file) onFile(file);
+		if (files?.length) onFiles([...files]);
 	};
 
 	return (
@@ -105,17 +106,22 @@ function DropZone({ onFile, busy }) {
 			) : (
 				<UploadFileIcon sx={{ fontSize: 40, color: "primary.main" }} />
 			)}
-			<Typography fontWeight={600}>{busy ? "Reading your file…" : "Drop your backup or tradebook here"}</Typography>
+			<Typography fontWeight={600}>{busy ? "Reading your files…" : "Drop your backup or tradebooks here"}</Typography>
 			<Typography variant="body2" color="text.secondary">
-				A VittNest backup, or the tradebook CSV from Zerodha Console.
+				A VittNest backup, or tradebook CSVs from Zerodha Console.
+			</Typography>
+			<Typography variant="body2" color="text.secondary" sx={{ maxWidth: 520 }}>
+				Zerodha keeps IPO allotments in a separate report from the equity tradebook. Add both together, in any
+				order, so sales of allotted shares have their buys.
 			</Typography>
 			<Button variant="contained" onClick={() => inputRef.current?.click()} disabled={busy} sx={{ mt: 1 }}>
-				Choose file
+				Choose files
 			</Button>
 			<input
 				ref={inputRef}
 				id="import-file"
 				type="file"
+				multiple
 				accept=".json,.csv,application/json,text/csv"
 				hidden
 				onChange={(e) => {
@@ -200,7 +206,7 @@ const choiceButtonSx = {
 	},
 };
 
-function StockRow({ stock, choice, onChoose, locked }) {
+function StockRow({ stock, choice, onChoose, locked, onAddBuy }) {
 	const status = STATUS[stock.status];
 	const option = stock.options[choice];
 	// Undecided: show what's there now until an option is picked.
@@ -218,7 +224,8 @@ function StockRow({ stock, choice, onChoose, locked }) {
 		.filter(Boolean)
 		.join(" · ");
 
-	const failedReason = Object.values(stock.options).find((o) => !o.ok)?.reason;
+	const failed = Object.values(stock.options).find((o) => !o.ok);
+	const failedReason = failed?.reason;
 
 	return (
 		<Box
@@ -258,6 +265,11 @@ function StockRow({ stock, choice, onChoose, locked }) {
 					<Typography variant="body2" color="warning.main" sx={{ mt: 0.5 }}>
 						{failedReason}
 					</Typography>
+				)}
+				{(stock.status === "conflict" || stock.status === "invalid") && failed?.missing && (
+					<Button size="small" variant="outlined" onClick={() => onAddBuy(stock, failed.missing)} sx={{ mt: 1 }}>
+						Add the buy
+					</Button>
 				)}
 			</Box>
 
@@ -399,8 +411,9 @@ export default function ImportPage() {
 	// A file handed over by the empty-portfolio card; previewed once on arrival.
 	const handedFile = useRef(location.state?.file ?? null);
 
-	const [file, setFile] = useState(null);
+	const [files, setFiles] = useState([]);
 	const [fileError, setFileError] = useState(null);
+	const [addBuy, setAddBuy] = useState(null);
 	const [choices, setChoices] = useState({});
 	const [replaceAll, setReplaceAll] = useState(false);
 	const [confirmText, setConfirmText] = useState("");
@@ -418,19 +431,26 @@ export default function ImportPage() {
 		},
 	});
 
-	const handleFile = async (picked) => {
+	const handleFiles = async (picked, { append = false } = {}) => {
 		setFileError(null);
 		setChoices({});
 		setReplaceAll(false);
 		setConfirmText("");
 		commit.reset();
-		if (picked.size > MAX_BYTES) {
-			setFileError("This file is larger than 4 MB, which is too big for a VittNest backup.");
+		const added = await Promise.all(picked.map(async (f) => ({ fileName: f.name, content: await f.text() })));
+		const next = append ? [...files, ...added] : added;
+		if (next.reduce((sum, f) => sum + f.content.length, 0) > MAX_BYTES) {
+			setFileError("These files are larger than 4 MB together. Import them in smaller groups.");
 			return;
 		}
-		const content = await picked.text();
-		setFile({ name: picked.name, content });
-		preview.mutate({ fileName: picked.name, content });
+		setFiles(next);
+		preview.mutate({ files: next });
+	};
+
+	const saveBuy = async (data) => {
+		await createStock(data);
+		["stocks", "history"].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
+		preview.mutate({ files });
 	};
 
 	useEffect(() => {
@@ -438,17 +458,18 @@ export default function ImportPage() {
 		if (!picked || !user) return;
 		handedFile.current = null;
 		navigate(location.pathname, { replace: true, state: null });
-		handleFile(picked);
+		handleFiles([picked]);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [user]);
 
 	const reset = () => {
-		setFile(null);
+		setFiles([]);
 		preview.reset();
 		commit.reset();
 	};
 
 	const data = preview.data;
+	const thisFile = files.length > 1 ? "these files" : "this file";
 	const ctx = { choices, replaceAll };
 	const stocks = data?.stocks ?? [];
 	const undecided = stocks.filter((s) => !effectiveChoice(s, ctx));
@@ -469,8 +490,7 @@ export default function ImportPage() {
 
 	const submit = () =>
 		commit.mutate({
-			fileName: file.name,
-			content: file.content,
+			files,
 			choices: Object.fromEntries(stocks.map((s) => [s.stockName, effectiveChoice(s, ctx)])),
 			...(replaceAll && { replaceAll: true, confirmReplaceAll: confirmText.trim() }),
 		});
@@ -502,14 +522,14 @@ export default function ImportPage() {
 				an import for 7 days.
 			</Typography>
 
-			{!file && <DropZone onFile={handleFile} busy={preview.isPending} />}
+			{files.length === 0 && <DropZone onFiles={handleFiles} busy={preview.isPending} />}
 			{fileError && (
 				<Alert severity="error" sx={{ mt: 2 }}>
 					{fileError}
 				</Alert>
 			)}
 
-			{file && (
+			{files.length > 0 && (
 				<Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
 					<Box
 						sx={{
@@ -521,18 +541,36 @@ export default function ImportPage() {
 					>
 						<InsertDriveFileIcon color="primary" />
 						<Box sx={{ minWidth: 0 }}>
-							<Typography fontWeight={600} noWrap title={file.name}>
-								{file.name}
-							</Typography>
+							{files.map((f, i) => (
+								<Typography key={`${f.fileName}-${i}`} fontWeight={600} noWrap title={f.fileName}>
+									{f.fileName}
+								</Typography>
+							))}
 							{data?.exportedAt && (
 								<Typography variant="body2" color="text.secondary" noWrap>
 									Exported {when(data.exportedAt)}
 								</Typography>
 							)}
 						</Box>
-						<Button size="small" variant="outlined" onClick={reset} sx={{ whiteSpace: "nowrap", py: 0.25 }}>
-							Change file
-						</Button>
+						<Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", justifyContent: "flex-end" }}>
+							<Button component="label" size="small" variant="outlined" sx={{ whiteSpace: "nowrap", py: 0.25 }}>
+								Add files
+								<input
+									type="file"
+									multiple
+									hidden
+									accept=".json,.csv,application/json,text/csv"
+									onChange={(e) => {
+										const picked = [...e.target.files];
+										e.target.value = "";
+										if (picked.length) handleFiles(picked, { append: true });
+									}}
+								/>
+							</Button>
+							<Button size="small" variant="outlined" onClick={reset} sx={{ whiteSpace: "nowrap", py: 0.25 }}>
+								Change files
+							</Button>
+						</Box>
 					</Box>
 
 					{preview.isPending && <CircularProgress size={28} sx={{ alignSelf: "center", my: 4 }} />}
@@ -542,7 +580,7 @@ export default function ImportPage() {
 						<>
 							{data.skipped?.segment > 0 && (
 								<Alert severity="info">
-									{plural(data.skipped.segment, "trade")} in this file {data.skipped.segment === 1 ? "is" : "are"} not
+									{plural(data.skipped.segment, "trade")} in {thisFile} {data.skipped.segment === 1 ? "is" : "are"} not
 									delivery equity and {data.skipped.segment === 1 ? "was" : "were"} left out. VittNest tracks equity
 									holdings only.
 								</Alert>
@@ -554,7 +592,7 @@ export default function ImportPage() {
 							)}
 							{data.alreadyImported && (
 								<Alert severity="info">
-									You imported this file on {when(data.alreadyImported.createdAt)}. Trades already in your
+									You imported {thisFile} on {when(data.alreadyImported.createdAt)}. Trades already in your
 									portfolio will be skipped.
 								</Alert>
 							)}
@@ -572,7 +610,7 @@ export default function ImportPage() {
 										}}
 									>
 										<Typography fontWeight={700} sx={{ fontSize: "0.9rem" }}>
-											{plural(stocks.length, "stock")} in this file
+											{plural(stocks.length, "stock")} in {thisFile}
 										</Typography>
 										<Typography variant="body2" color="text.secondary">
 											{summary}
@@ -586,6 +624,7 @@ export default function ImportPage() {
 											choice={effectiveChoice(stock, ctx)}
 											locked={replaceAll}
 											onChoose={(value) => setChoices((c) => ({ ...c, [stock.stockName]: value }))}
+											onAddBuy={(row, missing) => setAddBuy({ stockName: row.stockName, ...missing })}
 										/>
 									))}
 								</Paper>
@@ -613,7 +652,7 @@ export default function ImportPage() {
 									}
 									label={
 										<Typography fontWeight={600} sx={{ fontSize: "0.9rem" }}>
-											Replace my whole portfolio with this file
+											Replace my whole portfolio with {thisFile}
 										</Typography>
 									}
 								/>
@@ -671,6 +710,19 @@ export default function ImportPage() {
 					)}
 				</Box>
 			)}
+
+			<AddStock
+				open={Boolean(addBuy)}
+				mutateCall={saveBuy}
+				handleClickCloseDialog={() => setAddBuy(null)}
+				nameInputField
+				initialSearch={addBuy?.stockName ?? ""}
+				initialQuantity={addBuy?.quantity}
+				note={
+					addBuy &&
+					`Add the ${addBuy.quantity} ${addBuy.stockName} shares you received before ${addBuy.before}, for example from an IPO allotment, with the price you paid. The preview updates once it is saved.`
+				}
+			/>
 
 			<RecentImports />
 		</Box>

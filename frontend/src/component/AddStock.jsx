@@ -43,6 +43,9 @@ export default function AddStock({
 	maxSellQuantity = Infinity,
 	stockName = "",
 	lotHistory = [],
+	initialSearch = "",
+	initialQuantity,
+	note,
 }) {
 	const theme = useTheme();
 	const isSell = buttonLabel === "Sell";
@@ -66,6 +69,10 @@ export default function AddStock({
 		setSuggestions([]);
 		handleClickCloseDialog();
 	};
+
+	useEffect(() => {
+		if (open && initialSearch) setQuery(initialSearch);
+	}, [open, initialSearch]);
 
 	useEffect(() => {
 		if (justSelected.current) {
@@ -170,6 +177,11 @@ export default function AddStock({
 			</Box>
 			<Divider />
 			<DialogContent sx={{ p: 3 }}>
+				{note && (
+					<Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+						{note}
+					</Typography>
+				)}
 				<form onSubmit={handleSubmit}>
 					{nameInputField && (
 						<Box position="relative" width="100%">
@@ -280,6 +292,7 @@ export default function AddStock({
 						name="quantity"
 						type="number"
 						label="Quantity"
+						defaultValue={initialQuantity}
 						placeholder="Quantity"
 						fullWidth
 						margin="normal"

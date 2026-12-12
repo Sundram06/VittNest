@@ -54,6 +54,15 @@ describe("import/export routes", () => {
 		expect(previewImportMock).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		["more than 10 files", Array.from({ length: 11 }, (_, i) => ({ fileName: `f${i}.csv`, content: "x" }))],
+		["files over 4 MB together", [{ content: "x".repeat(2.5 * 1024 * 1024) }, { content: "x".repeat(2 * 1024 * 1024) }]],
+	])("rejects %s", async (_label, files) => {
+		const res = await request(app).post("/api/import/preview").send({ files });
+		expect(res.status).toBe(400);
+		expect(previewImportMock).not.toHaveBeenCalled();
+	});
+
 	it("answers an oversized upload with a readable 413", async () => {
 		const res = await request(app)
 			.post("/api/import/preview")
