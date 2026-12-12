@@ -20,7 +20,14 @@ const round2 = (n) => parseFloat(n.toFixed(2));
 
 // `lots` must already be in ledger order (date, then insertion): it decides
 // same-day allocation. `sells` may come in any order; same-date ties keep it.
-export function replayLedger({ lots, sells }) {
+//
+// `actions` are splits and bonuses ({ exDate, ratioFrom, ratioTo }). Each is
+// applied at its ex-date, between the sells before it and the sells on or
+// after it: lots bought before that day are scaled to post-action units. So a
+// sale made before a split replays exactly as if the split did not exist, and
+// later sales draw on post-split lots. Results come back in current units, and
+// each lot reports the factor applied to it.
+export function replayLedger({ lots, sells, actions = [] }) {
 	const state = lots.map((lot) => ({
 		id: String(lot.id),
 		date: lot.date,
@@ -32,7 +39,27 @@ export function replayLedger({ lots, sells }) {
 		sellingPrice: 0,
 		dateSold: null,
 		pnl: 0,
+		factor: 1,
 	}));
+
+	const pendingActions = actions
+		.map((a) => ({ day: dayKey(a.exDate), ratio: Number(a.ratioTo) / Number(a.ratioFrom) }))
+		.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+	let nextAction = 0;
+	const applyActionsThrough = (day) => {
+		while (nextAction < pendingActions.length && pendingActions[nextAction].day <= day) {
+			const { day: exDay, ratio } = pendingActions[nextAction];
+			for (const lot of state) {
+				if (lot.day >= exDay) continue;
+				lot.quantity *= ratio;
+				lot.quantitySold *= ratio;
+				lot.avgPrice /= ratio;
+				lot.sellingPrice /= ratio;
+				lot.factor *= ratio;
+			}
+			nextAction += 1;
+		}
+	};
 
 	const orderedSells = sells
 		.map((sell, seq) => ({ ...sell, seq, time: toTime(sell.date) }))
@@ -42,6 +69,7 @@ export function replayLedger({ lots, sells }) {
 	let shortfall = null;
 
 	for (const sell of orderedSells) {
+		applyActionsThrough(dayKey(sell.date));
 		const quantityToSell = Number(sell.quantity);
 		const sellingPrice = Number(sell.price);
 		let remainingToSell = quantityToSell;
@@ -110,6 +138,8 @@ export function replayLedger({ lots, sells }) {
 		}
 	}
 
+	applyActionsThrough("\uffff");
+
 	let remainingQuantity = 0;
 	let remainingCost = 0;
 	for (const lot of state) {
@@ -121,12 +151,13 @@ export function replayLedger({ lots, sells }) {
 	}
 
 	return {
-		lots: state.map(({ id, quantitySold, sellingPrice, dateSold, pnl }) => ({
+		lots: state.map(({ id, quantitySold, sellingPrice, dateSold, pnl, factor }) => ({
 			id,
 			quantitySold,
 			sellingPrice,
 			dateSold,
 			pnl,
+			factor,
 		})),
 		sells: sellResults,
 		remainingQuantity,
