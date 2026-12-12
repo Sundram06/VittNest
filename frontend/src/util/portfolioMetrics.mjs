@@ -63,6 +63,10 @@ export function computeActiveStockMetrics(stocks = [], historyByStockId = {}) {
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
+// Until a likely split is confirmed the holding is still at pre-split quantity,
+// so pricing it would show a false loss. It is treated as unpriced instead.
+export const priceFor = (stock, ltpMap = {}) => (stock?.isinChange ? undefined : ltpMap[stock?.stockName]);
+
 // Nulls until a live price arrives, so callers show a placeholder, not a stale or zero figure.
 // Every screen's per-stock P&L comes from here so mobile and desktop round the same.
 export function liveStockMetrics({ quantity = 0, avgPrice = 0, totalInvested = 0, live } = {}) {
@@ -106,7 +110,7 @@ export function portfolioTotals({ stocks = [], activeStockMetrics = {}, ltpMap =
 			quantity: stock.quantity,
 			avgPrice: metrics?.avgPrice ?? stock.avgPrice,
 			totalInvested: metrics?.totalInvested ?? 0,
-			live: ltpMap[stock.stockName],
+			live: priceFor(stock, ltpMap),
 		});
 
 		totalInvested += per.totalInvested;

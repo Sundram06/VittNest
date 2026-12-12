@@ -30,7 +30,7 @@ vi.mock("../util/api/corporateActions.mjs", () => ({
 }));
 
 vi.mock("../hooks/useMarketData", () => ({
-	default: () => ({ ltpMap: {}, isConnected: true }),
+	default: () => ({ ltpMap: { SAMPLESPLIT: { ltp: 120, cp: 118 } }, isConnected: true }),
 }));
 
 const DashboardPage = (await import("../pages/DashboardPage")).default;
@@ -230,6 +230,7 @@ describe("a holding the server flagged as a likely split", () => {
 		expect(within(row).getByText("SPLIT?")).toBeInTheDocument();
 		expect(within(row).getByRole("button", { name: "Add lot" })).toBeDisabled();
 		expect(within(row).getByRole("button", { name: "Sell" })).toBeDisabled();
+		expect(within(row).queryByText(/%/)).not.toBeInTheDocument();
 	});
 
 	it("opens its history from the summary, where the user can record the split", async () => {

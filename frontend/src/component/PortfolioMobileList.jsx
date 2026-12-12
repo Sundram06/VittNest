@@ -13,7 +13,7 @@ import AddIcon from "@mui/icons-material/Add";
 import RemoveIcon from "@mui/icons-material/Remove";
 import BarChartIcon from "@mui/icons-material/BarChart";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
-import { computeDormantMetrics, liveStockMetrics, priceDayChange } from "../util/portfolioMetrics.mjs";
+import { computeDormantMetrics, liveStockMetrics, priceDayChange, priceFor } from "../util/portfolioMetrics.mjs";
 import { percent, rupee, signedRupee } from "../util/format.mjs";
 import { useMarketPrices } from "../context/MarketDataContext";
 import { SplitCheckChip } from "./SplitCheck";
@@ -30,7 +30,7 @@ function ActiveStockRow({ stock, activeStockMetrics, onTap }) {
 	const metrics = activeStockMetrics[stock._id];
 	const totalInvested = metrics?.totalInvested ?? 0;
 	const avgPrice = metrics?.avgPrice ?? stock.avgPrice;
-	const live = ltpMap[stock.stockName];
+	const live = priceFor(stock, ltpMap);
 	const ltp = live?.ltp ?? null;
 
 	const { pnl, pnlPct, dayChangePct } = liveStockMetrics({

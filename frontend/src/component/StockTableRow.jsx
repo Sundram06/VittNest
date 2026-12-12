@@ -69,7 +69,7 @@ function StockTableRow({
 			quantity: stock.quantity,
 			avgPrice: metrics?.avgPrice ?? stock.avgPrice,
 			totalInvested: metrics?.totalInvested ?? 0,
-			live: liveData,
+			live: stock.isinChange ? undefined : liveData,
 		});
 	}, [activeTab, stock, activeStockMetrics, liveData]);
 

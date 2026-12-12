@@ -13,7 +13,7 @@ import {
 import { memo, useMemo, useState } from "react";
 import StockTableRow from "./StockTableRow";
 import PropTypes from "prop-types";
-import { computeDormantMetrics } from "../util/portfolioMetrics.mjs";
+import { computeDormantMetrics, priceFor } from "../util/portfolioMetrics.mjs";
 import { useMarketPrices } from "../context/MarketDataContext";
 import { ACTIVE_COLS, COL_WIDTHS, DORMANT_COLS } from "./stockTableColumns";
 
@@ -63,7 +63,7 @@ function StockTable({
 	const getSortValue = (stock, colId) => {
 		if (activeTab === 0) {
 			const metrics = activeStockMetrics[stock._id];
-			const live = ltpMap[stock.stockName];
+			const live = priceFor(stock, ltpMap);
 			const avgPrice = metrics?.avgPrice ?? stock.avgPrice;
 			const ltp = live?.ltp ?? null;
 			switch (colId) {
