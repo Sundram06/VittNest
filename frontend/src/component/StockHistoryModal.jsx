@@ -468,8 +468,14 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 	const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 	const [splitsOpen, setSplitsOpen] = useState(false);
 	const splitsButton = (
-		<Button size="small" variant="outlined" onClick={() => setSplitsOpen(true)} sx={{ whiteSpace: "nowrap" }}>
-			Splits and bonuses
+		<Button
+			size="small"
+			variant="outlined"
+			onClick={() => setSplitsOpen(true)}
+			aria-label="Splits and bonuses"
+			sx={{ whiteSpace: "nowrap", flexShrink: 0 }}
+		>
+			{isMobile ? "Splits" : "Splits and bonuses"}
 		</Button>
 	);
 	const splitDialog = (
