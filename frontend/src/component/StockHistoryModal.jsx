@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import PropTypes from "prop-types";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
 	Table,
@@ -17,6 +17,7 @@ import {
 	useMediaQuery,
 	SwipeableDrawer,
 	Divider,
+	Button,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
@@ -26,6 +27,7 @@ import { useMarketPrices } from "../context/MarketDataContext";
 import { rupee as sharedRupee } from "../util/format.mjs";
 import { corporateActionsQuery } from "../util/api/portfolioQueries.mjs";
 import { describeAction } from "../util/splits.mjs";
+import SplitDialog from "./SplitDialog";
 
 const fmtDate = (d) => {
 	if (!d) return "–";
@@ -464,7 +466,22 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 		[allActions, stockId],
 	);
 	const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
-
+	const [splitsOpen, setSplitsOpen] = useState(false);
+	const splitsButton = (
+		<Button size="small" variant="outlined" onClick={() => setSplitsOpen(true)} sx={{ whiteSpace: "nowrap" }}>
+			Splits and bonuses
+		</Button>
+	);
+	const splitDialog = (
+		<SplitDialog
+			open={splitsOpen}
+			onClose={() => setSplitsOpen(false)}
+			stockId={stockId ? String(stockId) : undefined}
+			stockName={stockName}
+			actions={actions}
+		/>
+	);
+	
 	// Oldest first: the FIFO order.
 	const sortedHistory = useMemo(
 		() => history.slice().sort((a, b) => new Date(a.date) - new Date(b.date)),
@@ -524,9 +541,12 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 							NSE · {stockName}
 						</Typography>
 					</Box>
-					<IconButton size="small" onClick={onClose} aria-label="Close" sx={{ mt: -0.25 }}>
-						<CloseIcon fontSize="small" />
-					</IconButton>
+					<Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+						{splitsButton}
+						<IconButton size="small" onClick={onClose} aria-label="Close" sx={{ mt: -0.25 }}>
+							<CloseIcon fontSize="small" />
+						</IconButton>
+					</Box>
 				</Box>
 
 				<Divider sx={{ flexShrink: 0 }} />
@@ -557,7 +577,8 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 				</Box>
 
 				<MobileFooter totals={totals} unrealizedPnL={unrealizedPnL} />
-			</SwipeableDrawer>
+					{splitDialog}
+				</SwipeableDrawer>
 		);
 	}
 
@@ -611,9 +632,12 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 							NSE · {stockName} · Transaction History
 						</Typography>
 					</Box>
-					<IconButton onClick={onClose} aria-label="Close" size="small" sx={{ mt: -0.5 }}>
-						<CloseIcon />
-					</IconButton>
+					<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+						{splitsButton}
+						<IconButton onClick={onClose} aria-label="Close" size="small" sx={{ mt: -0.5 }}>
+							<CloseIcon />
+						</IconButton>
+					</Box>
 				</Box>
 
 				<SplitNote actions={actions} sx={{ px: 3, borderBottom: `1px solid ${theme.palette.divider}` }} />
@@ -738,8 +762,9 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 				</TableContainer>
 
 				<HistoryFooter totals={totals} unrealizedPnL={unrealizedPnL} />
-			</Box>
-		</Modal>
+					{splitDialog}
+				</Box>
+				</Modal>
 	);
 }
 

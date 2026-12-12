@@ -1,10 +1,12 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { renderWithProviders, screen, signedIn, waitForPortfolio, within } from "./render.jsx";
+import { fireEvent, renderWithProviders, screen, signedIn, waitFor, waitForPortfolio, within } from "./render.jsx";
 import { actionRatioLabel, adjustLotForSplits, describeAction, toStoredRatio } from "../util/splits.mjs";
 
 const fetchStocks = vi.fn();
 const fetchStockHistoryById = vi.fn();
 const fetchCorporateActions = vi.fn();
+const recordCorporateAction = vi.fn();
+const deleteCorporateAction = vi.fn();
 
 vi.mock("../util/api/stocks.mjs", () => ({
 	fetchStocks: (...a) => fetchStocks(...a),
@@ -21,8 +23,8 @@ vi.mock("../util/api/history.mjs", () => ({
 
 vi.mock("../util/api/corporateActions.mjs", () => ({
 	fetchCorporateActions: (...a) => fetchCorporateActions(...a),
-	recordCorporateAction: vi.fn(),
-	deleteCorporateAction: vi.fn(),
+	recordCorporateAction: (...a) => recordCorporateAction(...a),
+	deleteCorporateAction: (...a) => deleteCorporateAction(...a),
 }));
 
 vi.mock("../hooks/useMarketData", () => ({
@@ -99,5 +101,87 @@ describe("a stock with a split", () => {
 		expect(within(dialog).getByText("Entered as 10 @ ₹500.00")).toBeInTheDocument();
 		expect(within(dialog).getByText("20")).toBeInTheDocument();
 		expect(within(dialog).getByText("/50")).toBeInTheDocument();
+	});
+});
+
+describe("recording a split", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		fetchStocks.mockResolvedValue([{ ...stock, quantity: 10, avgPrice: 500 }]);
+		fetchStockHistoryById.mockResolvedValue([{ ...lot, quantitySold: 0, splitFactor: undefined }]);
+		fetchCorporateActions.mockResolvedValue([]);
+		recordCorporateAction.mockResolvedValue({});
+		deleteCorporateAction.mockResolvedValue({});
+	});
+
+	async function openSplits() {
+		renderWithProviders(<DashboardPage />, { preloadedState: signedIn() });
+		await waitForPortfolio();
+		const row = within(screen.getByRole("table")).getByText("SAMPLESPLIT").closest("tr");
+		within(row).getByRole("button", { name: "History" }).click();
+		(await screen.findByRole("button", { name: "Splits and bonuses" })).click();
+		return screen.findByRole("dialog", { name: /Splits and bonuses/ });
+	}
+
+	const type = (dialog, label, value) =>
+		fireEvent.change(within(dialog).getByLabelText(label), { target: { value } });
+
+	it("saves a split with its ratio and ex-date", async () => {
+		const dialog = await openSplits();
+		const save = within(dialog).getByRole("button", { name: "Save" });
+		expect(save).toBeDisabled();
+
+		type(dialog, "New shares", "5");
+		type(dialog, "Ex-date", "2025-03-10");
+		expect(within(dialog).getByText(/Every share held before the ex-date becomes 5/)).toBeInTheDocument();
+		save.click();
+
+		await waitFor(() =>
+			expect(recordCorporateAction).toHaveBeenCalledWith({
+				stockId: "s1",
+				type: "SPLIT",
+				exDate: "2025-03-10",
+				ratioFrom: 1,
+				ratioTo: 5,
+			}),
+		);
+	});
+
+	it("stores a 1:1 bonus as one share becoming two", async () => {
+		const dialog = await openSplits();
+		fireEvent.click(within(dialog).getByRole("button", { name: "Bonus" }));
+		await within(dialog).findByLabelText("For every");
+		type(dialog, "For every", "1");
+		type(dialog, "Ex-date", "2025-03-10");
+		within(dialog).getByRole("button", { name: "Save" }).click();
+
+		await waitFor(() =>
+			expect(recordCorporateAction).toHaveBeenCalledWith(expect.objectContaining({ type: "BONUS", ratioFrom: 1, ratioTo: 2 })),
+		);
+	});
+
+	it("will not save a ratio that reduces shares", async () => {
+		const dialog = await openSplits();
+		type(dialog, "Old shares", "5");
+		type(dialog, "New shares", "1");
+		type(dialog, "Ex-date", "2025-03-10");
+		expect(within(dialog).getByText(/Consolidations are not supported/)).toBeInTheDocument();
+		expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
+	});
+
+	it("shows the server's reason when a split is refused", async () => {
+		recordCorporateAction.mockRejectedValueOnce(new Error("A split or bonus on this stock would turn this purchase into a fraction of a share."));
+		const dialog = await openSplits();
+		type(dialog, "New shares", "5");
+		type(dialog, "Ex-date", "2025-03-10");
+		within(dialog).getByRole("button", { name: "Save" }).click();
+		expect(await within(dialog).findByText(/fraction of a share/)).toBeInTheDocument();
+	});
+
+	it("removes a recorded split", async () => {
+		fetchCorporateActions.mockResolvedValue([split]);
+		const dialog = await openSplits();
+		within(dialog).getByRole("button", { name: "Remove 1:5 split on 10 Mar 2025" }).click();
+		await waitFor(() => expect(deleteCorporateAction).toHaveBeenCalledWith("a1"));
 	});
 });
