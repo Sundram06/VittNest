@@ -2,6 +2,7 @@ import {
 	createStockForUser,
 	deleteAllStocks,
 	deleteStockById,
+	dismissIsinChange,
 	listStocksForUser,
 } from "../services/stock.service.mjs";
 
@@ -9,9 +10,15 @@ export const createStock = async (req, res) => {
 	const payload = req.validated || req.body;
 	const stock = await createStockForUser(req.userId, payload);
 	if (stock?.error) {
-		return res.status(stock.statusCode).json({ message: stock.error });
+		return res.status(stock.statusCode).json({ message: stock.error, ...(stock.code && { code: stock.code }) });
 	}
 	return res.json(stock);
+};
+
+export const confirmNoSplit = async (req, res) => {
+	const result = await dismissIsinChange(req.userId, req.params.id);
+	if (result.error) return res.status(result.statusCode).json({ message: result.error });
+	return res.json({ stock: result.stock });
 };
 
 export const listStocks = async (req, res) => {

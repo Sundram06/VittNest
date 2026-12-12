@@ -286,14 +286,23 @@ export const describeFiles = (files) => files.map((f) => f.fileName).filter(Bool
 export async function planImport(userId, files, { session = null, importBatchId } = {}) {
 	const parsed = parseFiles(files);
 
-	const byName = new Map();
-	for (const t of parsed.trades) {
-		if (!byName.has(t.stockName)) byName.set(t.stockName, []);
-		byName.get(t.stockName).push(t);
+	const userStocks = await Stock.find({ userId }).session(session);
+	const storedByName = new Map();
+	for (const s of userStocks) {
+		for (const name of [...(s.aliases ?? []), s.stockName]) storedByName.set(normalizeSymbol(name), s);
 	}
 
-	const userStocks = await Stock.find({ userId }).session(session);
-	const storedByName = new Map(userStocks.map((s) => [normalizeSymbol(s.stockName), s]));
+	// A file can name a renamed stock by its old and new symbol; both are one stock.
+	const groupOf = (name) => {
+		const stock = storedByName.get(name);
+		return stock ? normalizeSymbol(stock.stockName) : name;
+	};
+	const byName = new Map();
+	for (const t of parsed.trades) {
+		const group = groupOf(t.stockName);
+		if (!byName.has(group)) byName.set(group, []);
+		byName.get(group).push(t);
+	}
 
 	const stocks = [];
 	for (const [stockName, trades] of byName) {
@@ -306,7 +315,7 @@ export async function planImport(userId, files, { session = null, importBatchId 
 				stored,
 				importBatchId,
 				matching: parsed.matching,
-				fileActions: parsed.actions.filter((a) => a.stockName === stockName),
+				fileActions: parsed.actions.filter((a) => groupOf(a.stockName) === stockName),
 				carriesActions: parsed.carriesActions,
 			}),
 		);

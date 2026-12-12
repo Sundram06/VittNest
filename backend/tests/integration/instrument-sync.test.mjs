@@ -9,7 +9,9 @@ vi.mock("../../src/services/market-calendar.service.mjs", () => ({
 const { CorporateAction, History, SellEvent, Stock } = await import("../../src/models/index.mjs");
 const { instrumentMaster } = await import("../../src/services/instrument-master.service.mjs");
 const { syncStocks } = await import("../../src/services/instrument-sync.service.mjs");
-const { createStockForUser } = await import("../../src/services/stock.service.mjs");
+const { createStockForUser, dismissIsinChange } = await import("../../src/services/stock.service.mjs");
+const { createHistory, sellHistory } = await import("../../src/services/history.service.mjs");
+const { commitImport } = await import("../../src/services/transfer/commit.service.mjs");
 const { recordCorporateAction } = await import("../../src/services/corporate-action.service.mjs");
 
 const d = (s) => new Date(`${s}T00:00:00.000Z`);
@@ -146,5 +148,69 @@ describe("daily instrument sync", () => {
 			instrumentKey: "NSE_EQ|INE111A01029",
 			exchangeToken: "1001",
 		});
+	});
+});
+
+describe("a stock flagged as a likely split", () => {
+	async function flagged() {
+		const stock = await holding("SAMPLESPLIT", "NSE_EQ|INE111A01011");
+		await syncStocks();
+		return Stock.findById(stock._id);
+	}
+
+	it("refuses adds and sales until the user answers", async () => {
+		const stock = await flagged();
+		const blocked = { statusCode: 409, code: "SPLIT_CHECK_NEEDED" };
+		expect(await sellHistory(userId, { stockId: stock._id, quantity: 1, avgPrice: 90, date: d("2026-12-01") })).toMatchObject(blocked);
+		expect(
+			await createHistory(userId, { stockId: String(stock._id), quantity: 1, avgPrice: 90, date: d("2026-12-01") }),
+		).toMatchObject(blocked);
+		expect(
+			await createStockForUser(userId, { stockName: "SAMPLESPLIT", quantity: 1, avgPrice: 90, date: d("2026-12-01") }),
+		).toMatchObject(blocked);
+		expect(await History.countDocuments({ stockId: stock._id })).toBe(1);
+	});
+
+	it("is cleared by recording the split", async () => {
+		const stock = await flagged();
+		await recordCorporateAction(userId, {
+			stockId: String(stock._id),
+			type: "SPLIT",
+			exDate: d("2025-09-22"),
+			ratioFrom: 1,
+			ratioTo: 5,
+		});
+		const after = await Stock.findById(stock._id).lean();
+		expect(after.isinChange).toBeUndefined();
+		expect(after.quantity).toBe(50);
+		const sold = await sellHistory(userId, { stockId: stock._id, quantity: 5, avgPrice: 120, date: d("2026-12-01") });
+		expect(sold.error).toBeUndefined();
+	});
+
+	it("is cleared when the user says there was no split, and only for their own stock", async () => {
+		const stock = await flagged();
+		expect(await dismissIsinChange(new mongoose.Types.ObjectId(), String(stock._id))).toMatchObject({ statusCode: 404 });
+		await dismissIsinChange(userId, String(stock._id));
+		expect((await Stock.findById(stock._id).lean()).isinChange).toBeUndefined();
+		expect((await syncStocks()).changes).toHaveLength(0);
+	});
+});
+
+describe("importing a renamed stock", () => {
+	it("puts trades under the old and the new symbol into the one stock", async () => {
+		const stock = await holding("OLDNAME", "NSE_EQ|INE222B01011");
+		await Stock.updateOne({ _id: stock._id }, { $set: { exchangeToken: "1002" } });
+		await syncStocks();
+
+		const csv = [
+			"symbol,isin,trade_date,exchange,segment,series,trade_type,auction,quantity,price,trade_id,order_id,order_execution_time",
+			"OLDNAME,INE222B01011,2025-03-03,NSE,EQ,EQ,buy,false,4,510,T1,O1,2025-03-03T10:00:00",
+			"NEWNAME,INE222B01011,2026-02-02,NSE,EQ,EQ,sell,false,6,530,T2,O2,2026-02-02T10:00:00",
+		].join("\n");
+		const { batch } = await commitImport(userId, { files: [{ content: csv }] });
+
+		expect(batch.stocks).toMatchObject({ created: 0, merged: 1 });
+		expect(await Stock.countDocuments({ userId })).toBe(1);
+		expect((await Stock.findById(stock._id).lean()).quantity).toBe(8);
 	});
 });

@@ -64,6 +64,7 @@ export async function recordCorporateAction(userId, { stockId, type, exDate, rat
 		if (existing.some((a) => sameDay(a.exDate, exDate))) {
 			throw new Rejected("This stock already has a split or bonus on that date.", 409);
 		}
+		stock.isinChange = undefined;
 		const [action] = await CorporateAction.create(
 			[{ userId: stock.userId, stockId: stock._id, type, exDate: startOfUtcDay(exDate), ratioFrom, ratioTo }],
 			{ session },

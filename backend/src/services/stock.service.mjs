@@ -6,6 +6,28 @@ import { portfolioEvents } from "./portfolio-events.mjs";
 import { addLotAndRebuild, withTransaction } from "./ledger.service.mjs";
 import { checkTradingDate } from "./market-calendar.service.mjs";
 
+// Adding or selling at pre-split quantities would put the ledger out of step
+// with the demat account, so both wait until the user answers.
+export const splitCheckError = (stock) =>
+	stock?.isinChange
+		? {
+				error: `${stock.stockName} has a new ISIN, which usually means a split. Record the split, or confirm there was none, before adding or selling.`,
+				statusCode: 409,
+				code: "SPLIT_CHECK_NEEDED",
+			}
+		: null;
+
+export async function dismissIsinChange(userId, stockId) {
+	if (!mongoose.isValidObjectId(stockId)) return { error: "Stock not found", statusCode: 404 };
+	const stock = await Stock.findOneAndUpdate(
+		{ _id: stockId, userId },
+		{ $unset: { isinChange: "" } },
+		{ new: true },
+	);
+	if (!stock) return { error: "Stock not found", statusCode: 404 };
+	return { stock };
+}
+
 export const createStockForUser = async (userId, stockInput) => {
 	const tradingCheck = await checkTradingDate(stockInput.date || new Date());
 	if (!tradingCheck.allowed) {
@@ -15,6 +37,8 @@ export const createStockForUser = async (userId, stockInput) => {
 	const existingStock = await Stock.findOne({ userId, stockName: stockInput.stockName });
 
 	if (existingStock) {
+		const blocked = splitCheckError(existingStock);
+		if (blocked) return blocked;
 		const history = new History({
 			stockId: existingStock._id,
 			userId,

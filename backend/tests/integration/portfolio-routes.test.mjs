@@ -5,6 +5,7 @@ const createStockForUserMock = vi.fn();
 const listStocksForUserMock = vi.fn();
 const deleteAllStocksMock = vi.fn();
 const deleteStockByIdMock = vi.fn();
+const dismissIsinChangeMock = vi.fn();
 const listHistoryForUserMock = vi.fn();
 const createHistoryMock = vi.fn();
 const sellHistoryMock = vi.fn();
@@ -21,6 +22,8 @@ vi.mock("../../src/services/stock.service.mjs", () => ({
 	listStocksForUser: listStocksForUserMock,
 	deleteAllStocks: deleteAllStocksMock,
 	deleteStockById: deleteStockByIdMock,
+	dismissIsinChange: dismissIsinChangeMock,
+	splitCheckError: () => null,
 }));
 
 vi.mock("../../src/services/history.service.mjs", () => ({
@@ -113,5 +116,25 @@ describe("portfolio routes with authenticated context", () => {
 		expect(res.status).toBe(200);
 		expect(res.body).toEqual([{ _id: "h1", stockId: "stk1" }]);
 		expect(listHistoryForUserMock).toHaveBeenCalledWith("test-user-id");
+	});
+
+	it("POST /stocks/:id/no-split clears the flag for the request user", async () => {
+		dismissIsinChangeMock.mockResolvedValueOnce({ stock: { _id: "s1" } });
+		const res = await request(app).post("/stocks/s1/no-split").set("Authorization", "Bearer fake-token");
+		expect(res.status).toBe(200);
+		expect(dismissIsinChangeMock).toHaveBeenCalledWith("test-user-id", "s1");
+
+		dismissIsinChangeMock.mockResolvedValueOnce({ error: "Stock not found", statusCode: 404 });
+		expect((await request(app).post("/stocks/s2/no-split").set("Authorization", "Bearer fake-token")).status).toBe(404);
+	});
+
+	it("passes the split-check code through when a sale is refused", async () => {
+		sellHistoryMock.mockResolvedValueOnce({ error: "check split", statusCode: 409, code: "SPLIT_CHECK_NEEDED" });
+		const res = await request(app)
+			.post("/history/sell")
+			.set("Authorization", "Bearer fake-token")
+			.send({ stockId: "s1", quantity: 1, avgPrice: 10 });
+		expect(res.status).toBe(409);
+		expect(res.body).toMatchObject({ message: "check split", code: "SPLIT_CHECK_NEEDED" });
 	});
 });

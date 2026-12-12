@@ -2,6 +2,7 @@ import { Router } from "express";
 import { authenticateJWT } from "../middlewares/authenticate-jwt.mjs";
 import { asyncHandler } from "../utils/async-handler.mjs";
 import {
+	confirmNoSplit,
 	createStock,
 	listStocks,
 	removeAllStocks,
@@ -16,5 +17,6 @@ router.post("/stocks", authenticateJWT, validateRequest(createStockSchema), asyn
 router.get("/stocks", authenticateJWT, asyncHandler(listStocks));
 router.delete("/stocks", authenticateJWT, asyncHandler(removeAllStocks));
 router.delete("/stocks/:id", authenticateJWT, asyncHandler(removeStock));
+router.post("/stocks/:id/no-split", authenticateJWT, asyncHandler(confirmNoSplit));
 
 export default router;
