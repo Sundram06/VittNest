@@ -9,6 +9,7 @@ vi.mock("../../src/services/market-calendar.service.mjs", () => ({
 const { CorporateAction, History, SellEvent, Stock } = await import("../../src/models/index.mjs");
 const { instrumentMaster } = await import("../../src/services/instrument-master.service.mjs");
 const { syncStocks } = await import("../../src/services/instrument-sync.service.mjs");
+const { loadBundledSymbolChanges, useSymbolChanges } = await import("../../src/services/symbol-change.service.mjs");
 const { createStockForUser, dismissIsinChange } = await import("../../src/services/stock.service.mjs");
 const { createHistory, sellHistory } = await import("../../src/services/history.service.mjs");
 const { commitImport } = await import("../../src/services/transfer/commit.service.mjs");
@@ -257,5 +258,22 @@ describe("the ISIN on imported buys", () => {
 		const after = await Stock.findById(stock._id).lean();
 		expect(after.isinChange).toBeUndefined();
 		expect(after.isinConfirmed).toBe("INE111A01029");
+	});
+});
+
+describe("a renamed stock saved without a key", () => {
+	it("follows NSE's symbol change to the listed name", async () => {
+		useSymbolChanges(new Map([["OLDNAME", { to: "NEWNAME", date: new Date("2025-04-09") }]]), "test");
+		const stock = await holding("OLDNAME", undefined);
+
+		const { unmatched } = await syncStocks();
+		loadBundledSymbolChanges();
+		expect(unmatched).toHaveLength(0);
+		expect(await Stock.findById(stock._id).lean()).toMatchObject({
+			stockName: "NEWNAME",
+			aliases: ["OLDNAME"],
+			instrumentKey: "NSE_EQ|INE222B01011",
+			exchangeToken: "1002",
+		});
 	});
 });

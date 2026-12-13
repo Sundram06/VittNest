@@ -11,6 +11,7 @@ import mongoose from "mongoose";
 import { Stock } from "../src/models/index.mjs";
 import { refreshFromUpstox } from "../src/services/instrument-master.service.mjs";
 import { syncStocks } from "../src/services/instrument-sync.service.mjs";
+import { refreshSymbolChanges } from "../src/services/symbol-change.service.mjs";
 
 const APPLY = process.argv.includes("--apply");
 
@@ -20,6 +21,7 @@ async function main() {
 		console.log("Could not download Upstox's instrument list, so nothing was checked.");
 		return;
 	}
+	if (!(await refreshSymbolChanges())) console.log("NSE's symbol change list could not be downloaded; using the bundled copy.");
 	await mongoose.connect(process.env.DB_URI);
 
 	const preview = await syncStocks({ apply: false });

@@ -4,6 +4,7 @@ import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 import fetch from "node-fetch";
 import { logError, logInfo } from "../utils/logger.mjs";
+import { currentSymbol } from "./symbol-change.service.mjs";
 
 // The list that turns a stock into the instrument key Upstox prices.
 //
@@ -109,7 +110,7 @@ export function startDailyRefresh(onRefreshed) {
 
 // The current listing for a stock, by the most durable identity it has: its NSE
 // token, then its stored key, then the one live share of the same issuer, then
-// its symbol. Null when none of these is listed.
+// its symbol, then the symbol NSE renamed it to. Null when none is listed.
 function locate({ token, key, symbol } = {}) {
 	if (token && byToken.has(String(token))) return byToken.get(String(token));
 	if (key && byKey.has(key)) return byKey.get(key);
@@ -117,7 +118,8 @@ function locate({ token, key, symbol } = {}) {
 	const sameIssuer = code ? byCompany.get(code) ?? [] : [];
 	if (sameIssuer.length === 1) return sameIssuer[0];
 	if (symbol && bySymbol.has(symbol)) return bySymbol.get(symbol);
-	return null;
+	const renamed = symbol ? currentSymbol(symbol, (s) => bySymbol.has(s)) : null;
+	return renamed ? bySymbol.get(renamed) : null;
 }
 
 // The key and token to store on a new stock. Only the live list has tokens; with
