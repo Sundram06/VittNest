@@ -9,6 +9,9 @@ const stockSchema = new Schema({
 	// NSE's token for the share. Unlike the ISIN and the symbol it survives
 	// splits and renames, so the daily instrument sync matches stocks by it.
 	exchangeToken: { type: String },
+	// "BSE" for a share NSE does not list; then exchangeToken is the BSE scrip
+	// code. Unset means NSE.
+	exchange: { type: String, enum: ["BSE"] },
 	// Earlier symbols of a renamed stock, so files using the old name still match it.
 	aliases: { type: [String], default: undefined },
 	// Set when the ISIN moved to a newer one of the same issuer, which almost

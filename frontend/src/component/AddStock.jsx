@@ -240,7 +240,9 @@ export default function AddStock({
 											}}
 										>
 											<ListItemText
-												primary={`${stock.name} ${stock.trading_symbol ? `(${stock.trading_symbol})` : ""}`}
+												primary={`${stock.name} ${stock.trading_symbol ? `(${stock.trading_symbol})` : ""}${
+													stock.exchange === "BSE" ? " · BSE" : ""
+												}`}
 												primaryTypographyProps={{
 													variant: "body2",
 													sx: { color: "text.primary", fontWeight: 500, lineHeight: 1.35 },

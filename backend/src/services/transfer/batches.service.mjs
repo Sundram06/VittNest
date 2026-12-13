@@ -90,7 +90,12 @@ export async function undoImport(userId, batchId) {
 	});
 
 	for (const entry of batch.entries) {
-		if (entry.before?.stock) subscriptionService.addSymbol(entry.stockName, entry.before.stock.instrumentKey, entry.before.stock.exchangeToken);
+		if (entry.before?.stock) subscriptionService.addSymbol(
+				entry.stockName,
+				entry.before.stock.instrumentKey,
+				entry.before.stock.exchangeToken,
+				entry.before.stock.exchange,
+			);
 	}
 	portfolioEvents.holdingsChanged(userId);
 	return { batch: describeBatch(batch.toObject()) };

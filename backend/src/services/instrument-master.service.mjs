@@ -15,8 +15,13 @@ import { currentSymbol } from "./symbol-change.service.mjs";
 // instruments.json is a stale snapshot without tokens; the live list is fetched
 // from Upstox at startup and once a day, and the bundled file is only the
 // fallback for when that download fails.
+//
+// NSE is the default exchange. BSE's list is added only for shares NSE does not
+// list at all (about 2,400, such as ATVPR); their token is the BSE scrip code, so
+// tokens are always looked up together with their exchange.
 
 const MASTER_URL = "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz";
+const BSE_URL = "https://assets.upstox.com/market-quote/instruments/exchange/BSE.json.gz";
 const REFRESH_MS = 24 * 60 * 60 * 1000;
 const DOWNLOAD_TIMEOUT_MS = 20_000;
 
@@ -34,11 +39,19 @@ let source = "none";
 let snapshotBySymbol = new Map();
 let loadedAt = null;
 
+const tokenKey = (exchange, token) => `${exchange ?? "NSE"}|${token}`;
+
 function use(list, from) {
 	instruments = list;
-	bySymbol = new Map(list.map((i) => [i.trading_symbol, i]));
+	bySymbol = new Map();
+	for (const i of list) {
+		const taken = bySymbol.get(i.trading_symbol);
+		if (!taken || (taken.exchange !== "NSE" && i.exchange === "NSE")) bySymbol.set(i.trading_symbol, i);
+	}
 	byKey = new Map(list.map((i) => [i.instrument_key, i]));
-	byToken = new Map(list.filter((i) => i.exchange_token).map((i) => [String(i.exchange_token), i]));
+	byToken = new Map(
+		list.filter((i) => i.exchange_token).map((i) => [tokenKey(i.exchange ?? "NSE", i.exchange_token), i]),
+	);
 	byCompany = new Map();
 	for (const i of list) {
 		const code = companyCode(i.isin);
@@ -64,7 +77,31 @@ export const isinSerial = (isin) => isin.slice(9, 11);
 export const partlyPaidCompanyCode = (isin) =>
 	typeof isin === "string" && /^IN9[0-9A-Z]{9}$/.test(isin) ? isin.slice(3, 9) : null;
 
-export const isinFromKey = (key) => (typeof key === "string" && key.startsWith("NSE_EQ|") ? key.slice(7) : null);
+export const isinFromKey = (key) =>
+	typeof key === "string" && /^(NSE|BSE)_EQ\|/.test(key) ? key.slice(7) : null;
+
+const EQUITY_SHARE = /^IN[E9][0-9A-Z]{4}01[0-9A-Z]{2}[0-9]$/;
+
+/** Company shares from Upstox's BSE file that NSE does not list. */
+export function toBseOnlyList(rows, nseIsins) {
+	return rows
+		.filter((r) => r.segment === "BSE_EQ" && r.trading_symbol && r.instrument_key && EQUITY_SHARE.test(r.isin ?? ""))
+		.filter((r) => !nseIsins.has(r.isin))
+		.map((r) => ({
+			trading_symbol: r.trading_symbol,
+			instrument_key: r.instrument_key,
+			isin: r.isin,
+			exchange_token: r.exchange_token == null ? undefined : String(r.exchange_token),
+			name: r.name,
+			exchange: "BSE",
+		}));
+}
+
+async function download(url) {
+	const res = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+	if (!res.ok) throw new Error(`HTTP ${res.status}`);
+	return JSON.parse(zlib.gunzipSync(Buffer.from(await res.arrayBuffer())).toString("utf8"));
+}
 
 /** Upstox's full NSE file holds every segment; only cash equity is wanted. */
 export function toEquityList(rows) {
@@ -93,13 +130,20 @@ export function loadBundled() {
 /** Replaces the list with Upstox's current one. Keeps the old list on any failure. */
 export async function refreshFromUpstox() {
 	try {
-		const res = await fetch(MASTER_URL, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
-		if (!res.ok) throw new Error(`HTTP ${res.status}`);
-		const rows = JSON.parse(zlib.gunzipSync(Buffer.from(await res.arrayBuffer())).toString("utf8"));
-		const list = toEquityList(rows);
+		const list = toEquityList(await download(MASTER_URL));
 		if (list.length < 1000) throw new Error(`only ${list.length} equity instruments in the download`);
-		use(list, "upstox");
-		logInfo("Instrument list refreshed from Upstox", { instruments: list.length });
+		// BSE only adds; without it NSE stocks are still current.
+		let bseOnly = [];
+		try {
+			bseOnly = toBseOnlyList(await download(BSE_URL), new Set(list.map((i) => i.isin)));
+		} catch (err) {
+			logError("BSE instrument list could not be downloaded; BSE-only stocks keep their stored keys", {
+				error: err.message,
+			});
+			bseOnly = instruments.filter((i) => i.exchange === "BSE");
+		}
+		use([...list, ...bseOnly], "upstox");
+		logInfo("Instrument list refreshed from Upstox", { instruments: list.length, bseOnly: bseOnly.length });
 		return true;
 	} catch (err) {
 		logError("Instrument list refresh failed; using the current list", { error: err.message, source });
@@ -113,11 +157,11 @@ export function startDailyRefresh(onRefreshed) {
 	}, REFRESH_MS).unref();
 }
 
-// The current listing for a stock, by the most durable identity it has: its NSE
-// token, then its stored key, then the one live share of the same issuer, then
+// The current listing for a stock, by the most durable identity it has: its
+// exchange token, then its stored key, then the one live share of the same issuer, then
 // its symbol, then the symbol NSE renamed it to. Null when none is listed.
-function locate({ token, key, symbol } = {}) {
-	if (token && byToken.has(String(token))) return byToken.get(String(token));
+function locate({ token, exchange, key, symbol } = {}) {
+	if (token && byToken.has(tokenKey(exchange, token))) return byToken.get(tokenKey(exchange, token));
 	if (key && byKey.has(key)) return byKey.get(key);
 	const code = companyCode(isinFromKey(key));
 	const sameIssuer = code ? byCompany.get(code) ?? [] : [];
@@ -133,7 +177,11 @@ function identityFor({ key, symbol }) {
 	if (source !== "upstox") return { instrumentKey: key || undefined };
 	const listed = locate({ key, symbol });
 	if (!listed) return { instrumentKey: key || undefined };
-	return { instrumentKey: listed.instrument_key, exchangeToken: listed.exchange_token };
+	return {
+		instrumentKey: listed.instrument_key,
+		exchangeToken: listed.exchange_token,
+		...(listed.exchange === "BSE" && { exchange: "BSE" }),
+	};
 }
 
 export const instrumentMaster = {

@@ -18,7 +18,7 @@ export const searchInstruments = async (query) => {
 
 	try {
 		const token = getAnalyticsToken();
-		const url = `${SEARCH_URL}?query=${encodeURIComponent(key)}&exchanges=NSE&segments=EQ`;
+		const url = `${SEARCH_URL}?query=${encodeURIComponent(key)}&exchanges=NSE,BSE&segments=EQ`;
 
 		const res = await fetch(url, {
 			headers: {
@@ -38,12 +38,16 @@ export const searchInstruments = async (query) => {
 			return localSearch(key);
 		}
 
-		const data = json.data.map((i) => ({
-			name: i.name,
-			trading_symbol: i.trading_symbol,
-			instrument_key: i.instrument_key,
-			exchange: i.exchange,
-		}));
+		// BSE results only for shares NSE does not list; a dual-listed share is offered once, on NSE.
+		const onNse = new Set(json.data.filter((i) => i.segment === "NSE_EQ").map((i) => i.isin));
+		const data = json.data
+			.filter((i) => i.segment !== "BSE_EQ" || (!onNse.has(i.isin) && !instrumentMaster.byKey(`NSE_EQ|${i.isin}`)))
+			.map((i) => ({
+				name: i.name,
+				trading_symbol: i.trading_symbol,
+				instrument_key: i.instrument_key,
+				exchange: i.exchange,
+			}));
 
 		logInfo("Instrument search API success", { query: key, count: data.length });
 		searchCache.set(key, data);

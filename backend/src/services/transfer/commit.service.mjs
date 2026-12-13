@@ -79,7 +79,7 @@ export async function commitImport(userId, { files, choices = {}, replaceAll = f
 						avgPrice: 0,
 					});
 					action = "created";
-					createdSymbols.push([stock.stockName, stock.instrumentKey, stock.exchangeToken]);
+					createdSymbols.push([stock.stockName, stock.instrumentKey, stock.exchangeToken, stock.exchange]);
 				} else {
 					before = await snapshot(stock._id, session);
 					if (choice === "replace") {
@@ -157,7 +157,9 @@ export async function commitImport(userId, { files, choices = {}, replaceAll = f
 		throw err;
 	}
 
-	for (const [symbol, key, token] of createdSymbols) subscriptionService.addSymbol(symbol, key, token);
+	for (const [symbol, key, token, exchange] of createdSymbols) {
+		subscriptionService.addSymbol(symbol, key, token, exchange);
+	}
 	if (batch) portfolioEvents.holdingsChanged(userId);
 
 	if (!batch) return { batch: null, message: "Nothing to import: everything in this file is already in your portfolio." };

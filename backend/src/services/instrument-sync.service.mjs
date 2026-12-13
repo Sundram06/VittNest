@@ -31,6 +31,8 @@ export function planStockSync(
 	const set = {};
 	if (listed.exchange_token && stock.exchangeToken !== listed.exchange_token) set.exchangeToken = listed.exchange_token;
 	if (stock.instrumentKey !== listed.instrument_key) set.instrumentKey = listed.instrument_key;
+	const onBse = listed.exchange === "BSE";
+	if (onBse && stock.exchange !== "BSE") set.exchange = "BSE";
 
 	if (!stock.isinChange) {
 		const flag =
@@ -40,7 +42,11 @@ export function planStockSync(
 	}
 
 	const rename = listed.trading_symbol && listed.trading_symbol !== stock.stockName ? listed.trading_symbol : null;
-	return { set, rename, unset: stock.unlisted ? ["unlisted"] : [] };
+	const unset = [];
+	if (stock.unlisted) unset.push("unlisted");
+	// A BSE-only share that NSE has since listed moves to NSE.
+	if (!onBse && stock.exchange === "BSE") unset.push("exchange");
+	return { set, rename, unset };
 }
 
 /** For a stock no list can find. Null when it is already marked the same way. */
@@ -112,6 +118,7 @@ export async function syncStocks({ apply = true, now = new Date() } = {}) {
 	for (const stock of stocks) {
 		const listed = instrumentMaster.locate({
 			token: stock.exchangeToken,
+			exchange: stock.exchange,
 			key: stock.instrumentKey,
 			symbol: stock.stockName,
 		});

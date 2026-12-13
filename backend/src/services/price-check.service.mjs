@@ -26,7 +26,7 @@ export async function checkPrices({ apply = true, now = new Date(), candlesFor =
 
 	for (const stock of stocks) {
 		// The current key, not the stored one: a dry run sees stocks the sync has not updated yet.
-		const key = subscriptionService.resolveKey(stock.stockName, stock.instrumentKey, stock.exchangeToken);
+		const key = subscriptionService.resolveKey(stock.stockName, stock.instrumentKey, stock.exchangeToken, stock.exchange);
 		if (!key) continue;
 		let candles;
 		try {

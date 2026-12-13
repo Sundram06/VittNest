@@ -363,3 +363,16 @@ describe("a renamed stock", () => {
 		expect(await screen.findByText("NSE · NEWNAME · formerly OLDNAME · Transaction History")).toBeInTheDocument();
 	});
 });
+
+describe("a share listed only on BSE", () => {
+	it("is labelled BSE", async () => {
+		vi.clearAllMocks();
+		fetchStocks.mockResolvedValue([{ ...stock, stockName: "BSEONLY", quantity: 10, avgPrice: 20, exchange: "BSE" }]);
+		fetchStockHistoryById.mockResolvedValue([{ ...lot, quantitySold: 0, splitFactor: undefined, avgPrice: 20 }]);
+		fetchCorporateActions.mockResolvedValue([]);
+		renderWithProviders(<DashboardPage />, { preloadedState: signedIn() });
+		await waitForPortfolio();
+		const row = within(screen.getByRole("table")).getByText("BSEONLY").closest("tr");
+		expect(within(row).getByText("BSE")).toBeInTheDocument();
+	});
+});

@@ -123,6 +123,7 @@ export function planStock({
 			stockName,
 			stored?.stock.instrumentKey || withKey?.instrumentKey,
 			stored?.stock.exchangeToken,
+			stored?.stock.exchange,
 		) || undefined;
 
 	const replace = simulate(

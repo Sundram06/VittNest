@@ -78,7 +78,12 @@ export const createStockForUser = async (userId, stockInput) => {
 		if (saved.error) return saved;
 
 		if (stockInput.instrumentKey) {
-			subscriptionService.addSymbol(existingStock.stockName, stockInput.instrumentKey, existingStock.exchangeToken);
+			subscriptionService.addSymbol(
+				existingStock.stockName,
+				stockInput.instrumentKey,
+				existingStock.exchangeToken,
+				existingStock.exchange,
+			);
 		}
 		portfolioEvents.holdingsChanged(userId);
 		return { history: history.toObject(), stock: existingStock.toObject() };
@@ -104,7 +109,7 @@ export const createStockForUser = async (userId, stockInput) => {
 		await stock.save({ session });
 		await history.save({ session });
 	});
-	subscriptionService.addSymbol(stock.stockName, stock.instrumentKey, stock.exchangeToken);
+	subscriptionService.addSymbol(stock.stockName, stock.instrumentKey, stock.exchangeToken, stock.exchange);
 	portfolioEvents.holdingsChanged(userId);
 	return historyPayload;
 };

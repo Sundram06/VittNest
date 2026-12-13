@@ -400,3 +400,32 @@ describe("using a stock's old symbol after a rename", () => {
 		expect((await Stock.findOne({ userId }).lean()).stockName).toBe("STEADY");
 	});
 });
+
+describe("a share listed only on BSE", () => {
+	const bseOnly = { trading_symbol: "BSEONLY", instrument_key: "BSE_EQ|INE447A01015", isin: "INE447A01015", exchange_token: "500028", exchange: "BSE" };
+
+	it("is found and priced on BSE instead of being marked unlisted", async () => {
+		instrumentMaster.use([...today, bseOnly], "upstox");
+		const stock = await holding("BSEONLY", undefined);
+		instrumentMaster.use([...today, bseOnly], "upstox");
+
+		const { unmatched } = await syncStocks();
+		expect(unmatched).toHaveLength(0);
+		const synced = await Stock.findById(stock._id).lean();
+		expect(synced).toMatchObject({ exchange: "BSE", exchangeToken: "500028", instrumentKey: "BSE_EQ|INE447A01015" });
+		expect(synced.unlisted).toBeUndefined();
+	});
+
+	it("moves to NSE when NSE lists it", async () => {
+		instrumentMaster.use([...today, bseOnly], "upstox");
+		const stock = await holding("BSEONLY", undefined);
+		instrumentMaster.use([...today, bseOnly], "upstox");
+		await syncStocks();
+
+		instrumentMaster.use([...today, { ...bseOnly, instrument_key: "NSE_EQ|INE447A01015", exchange_token: "1005", exchange: "NSE" }], "upstox");
+		await syncStocks();
+		const moved = await Stock.findById(stock._id).lean();
+		expect(moved.exchange).toBeUndefined();
+		expect(moved).toMatchObject({ instrumentKey: "NSE_EQ|INE447A01015", exchangeToken: "1005" });
+	});
+});

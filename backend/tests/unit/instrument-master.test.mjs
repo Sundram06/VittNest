@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { companyCode, instrumentMaster, toEquityList } from "../../src/services/instrument-master.service.mjs";
+import { companyCode, instrumentMaster, toBseOnlyList, toEquityList } from "../../src/services/instrument-master.service.mjs";
 import { subscriptionService } from "../../src/services/subscription.service.mjs";
 
 const OLD_KEY = "NSE_EQ|INE814H01011";
@@ -89,5 +89,35 @@ describe("identifying a stock", () => {
 		});
 		instrumentMaster.use(snapshot, "bundled");
 		expect(instrumentMaster.identityFor({ key: OLD_KEY, symbol: "ADANIPOWER" })).toEqual({ instrumentKey: OLD_KEY });
+	});
+});
+
+describe("shares listed only on BSE", () => {
+	const bseRows = [
+		{ segment: "BSE_EQ", trading_symbol: "BSEONLY", instrument_key: "BSE_EQ|INE447A01015", isin: "INE447A01015", exchange_token: 500028, name: "SAMPLE PROJECTS" },
+		{ segment: "BSE_EQ", trading_symbol: "ADANIPOWER", instrument_key: "BSE_EQ|INE814H01029", isin: "INE814H01029", exchange_token: 533096 },
+		{ segment: "BSE_EQ", trading_symbol: "SOMEBOND", instrument_key: "BSE_EQ|INE123A07019", isin: "INE123A07019", exchange_token: 1 },
+	];
+
+	it("keeps only company shares that NSE does not list", () => {
+		const list = toBseOnlyList(bseRows, new Set(["INE814H01029"]));
+		expect(list).toEqual([
+			{ trading_symbol: "BSEONLY", instrument_key: "BSE_EQ|INE447A01015", isin: "INE447A01015", exchange_token: "500028", name: "SAMPLE PROJECTS", exchange: "BSE" },
+		]);
+	});
+
+	it("never mistakes a BSE scrip code for an NSE token, and prefers NSE for a shared symbol", () => {
+		const bse = toBseOnlyList(bseRows, new Set(["INE814H01029"]));
+		const clash = { trading_symbol: "STEADY", instrument_key: "NSE_EQ|INE333C01011", isin: "INE333C01011", exchange_token: "500028", exchange: "NSE" };
+		instrumentMaster.use([...current, clash, ...bse, { ...bse[0], trading_symbol: "ADANIPOWER", instrument_key: "BSE_EQ|INE000X01011", isin: "INE000X01011", exchange_token: "599999" }], "upstox");
+
+		expect(instrumentMaster.locate({ token: "500028" })?.trading_symbol).toBe("STEADY");
+		expect(instrumentMaster.locate({ token: "500028", exchange: "BSE" })?.trading_symbol).toBe("BSEONLY");
+		expect(instrumentMaster.locate({ symbol: "ADANIPOWER" })?.exchange).toBe("NSE");
+		expect(instrumentMaster.identityFor({ symbol: "BSEONLY" })).toEqual({
+			instrumentKey: "BSE_EQ|INE447A01015",
+			exchangeToken: "500028",
+			exchange: "BSE",
+		});
 	});
 });
