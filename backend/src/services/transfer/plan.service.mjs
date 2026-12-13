@@ -161,10 +161,12 @@ export function planStock({
 		...buys.matched.map((m) => describeMatch(m, "avgPrice")),
 		...sells.matched.map((m) => describeMatch(m, "price")),
 	];
-	const storedDays = new Map(stored.actions.map((a) => [dayOf(a.exDate), a]));
-	const freshActions = fileActions.filter((a) => !storedDays.has(dayOf(a.exDate)));
+	// A split and a bonus can share an ex-date, so actions are told apart by day and type.
+	const slot = (a) => `${dayOf(a.exDate)}|${a.type}`;
+	const storedBySlot = new Map(stored.actions.map((a) => [slot(a), a]));
+	const freshActions = fileActions.filter((a) => !storedBySlot.has(slot(a)));
 	const clashingAction = fileActions.find((a) => {
-		const same = storedDays.get(dayOf(a.exDate));
+		const same = storedBySlot.get(slot(a));
 		return same && (same.ratioFrom !== a.ratioFrom || same.ratioTo !== a.ratioTo);
 	});
 

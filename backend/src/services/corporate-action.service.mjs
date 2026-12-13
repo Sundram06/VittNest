@@ -61,8 +61,13 @@ async function changeAndRebuild(userId, stockId, change) {
 export async function recordCorporateAction(userId, { stockId, type, exDate, ratioFrom, ratioTo }) {
 	if (!mongoose.isValidObjectId(stockId)) return { error: "Stock not found", statusCode: 404 };
 	const outcome = await changeAndRebuild(userId, stockId, async (stock, existing, session) => {
-		if (existing.some((a) => sameDay(a.exDate, exDate))) {
-			throw new Rejected("This stock already has a split or bonus on that date.", 409);
+		// Companies announce a split and a bonus with one ex-date (Bajaj Finance, June
+		// 2025), so only the very same action twice is refused.
+		const duplicate = existing.some(
+			(a) => sameDay(a.exDate, exDate) && a.type === type && a.ratioFrom === ratioFrom && a.ratioTo === ratioTo,
+		);
+		if (duplicate) {
+			throw new Rejected("This split or bonus is already recorded.", 409);
 		}
 		if (stock.isinChange?.toIsin) stock.isinConfirmed = stock.isinChange.toIsin;
 		stock.isinChange = undefined;

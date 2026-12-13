@@ -133,4 +133,18 @@ describe("splits in the backup", () => {
 		expect(batch.stocks.replaced).toBe(1);
 		expect(await viewOf(bob)).toMatchObject({ quantity: 20, actions: [["SPLIT", "2025-03-10T00:00:00.000Z", 1, 5]] });
 	});
+
+	it("restores a split and a bonus that share an ex-date, and sees nothing new on re-import", async () => {
+		await createStockForUser(alice, { stockName: "SAMPLEBOTH", quantity: 2, avgPrice: 9000, date: d("2025-01-02") });
+		const stock = await Stock.findOne({ userId: alice, stockName: "SAMPLEBOTH" });
+		const base = { stockId: String(stock._id), exDate: d("2025-06-16") };
+		await recordCorporateAction(alice, { ...base, type: "SPLIT", ratioFrom: 1, ratioTo: 2 });
+		await recordCorporateAction(alice, { ...base, type: "BONUS", ratioFrom: 1, ratioTo: 5 });
+		const content = await fileOf(alice);
+
+		await commitImport(bob, { files: [{ content }] });
+		expect(await Stock.findOne({ userId: bob, stockName: "SAMPLEBOTH" }).lean()).toMatchObject({ quantity: 20 });
+		const again = await previewImport(bob, { files: [{ content }] });
+		expect(again.stocks.find((s) => s.stockName === "SAMPLEBOTH").status).toBe("unchanged");
+	});
 });

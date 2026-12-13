@@ -114,10 +114,17 @@ describe("corporate actions", () => {
 		expect(await History.countDocuments({ stockId: stock._id })).toBe(1);
 	});
 
-	it("rejects a second action on the same day and another user's stock", async () => {
+	it("takes a split and a bonus on one ex-date, but not the same action twice", async () => {
+		const stock = await newStock("SAMPLESPLIT", "2025-01-01", 2, 9000);
+		expect((await split(stock, "2025-06-16", 1, 2)).error).toBeUndefined();
+		expect((await split(stock, "2025-06-16", 1, 5, "BONUS")).error).toBeUndefined();
+		expect(await Stock.findById(stock._id)).toMatchObject({ quantity: 20, avgPrice: 900 });
+		expect(await split(stock, "2025-06-16", 1, 2)).toMatchObject({ statusCode: 409 });
+	});
+
+	it("rejects another user's stock", async () => {
 		const stock = await newStock("SAMPLESPLIT", "2025-01-01", 10, 500);
 		await split(stock, "2025-03-10", 1, 5);
-		expect(await split(stock, "2025-03-10", 1, 2)).toMatchObject({ statusCode: 409 });
 
 		const other = new mongoose.Types.ObjectId();
 		const res = await recordCorporateAction(other, {
