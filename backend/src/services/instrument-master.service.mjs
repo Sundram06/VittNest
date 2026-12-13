@@ -27,6 +27,10 @@ let byKey = new Map();
 let byToken = new Map();
 let byCompany = new Map();
 let source = "none";
+// The bundled list is a September 2025 snapshot. Once the live list replaces it,
+// it still tells which ISIN a symbol had then: the "before" for stocks saved
+// without a key.
+let snapshotBySymbol = new Map();
 let loadedAt = null;
 
 function use(list, from) {
@@ -72,7 +76,9 @@ export function toEquityList(rows) {
 
 export function loadBundled() {
 	try {
-		use(JSON.parse(fs.readFileSync(BUNDLED_PATH, "utf8")), "bundled");
+		const list = JSON.parse(fs.readFileSync(BUNDLED_PATH, "utf8"));
+		snapshotBySymbol = new Map(list.map((i) => [i.trading_symbol, i.instrument_key]));
+		use(list, "bundled");
 	} catch (err) {
 		logError("Bundled instrument list could not be read", { error: err.message });
 	}
@@ -125,6 +131,10 @@ function identityFor({ key, symbol }) {
 
 export const instrumentMaster = {
 	identityFor,
+	snapshotIsin: (symbol) => isinFromKey(snapshotBySymbol.get(symbol)),
+	useSnapshot: (list) => {
+		snapshotBySymbol = new Map(list.map((i) => [i.trading_symbol, i.instrument_key]));
+	},
 	keyForSymbol: (symbol) => bySymbol.get(symbol)?.instrument_key ?? null,
 	byKey: (key) => byKey.get(key) ?? null,
 	locate,

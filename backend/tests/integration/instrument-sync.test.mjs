@@ -45,6 +45,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
 	await Promise.all([History, SellEvent, Stock, CorporateAction].map((m) => m.deleteMany({})));
+	instrumentMaster.useSnapshot([]);
 	instrumentMaster.use(today, "upstox");
 });
 
@@ -212,5 +213,49 @@ describe("importing a renamed stock", () => {
 		expect(batch.stocks).toMatchObject({ created: 0, merged: 1 });
 		expect(await Stock.countDocuments({ userId })).toBe(1);
 		expect((await Stock.findById(stock._id).lean()).quantity).toBe(8);
+	});
+});
+
+describe("a stock saved without an instrument key", () => {
+	it("is flagged when the September 2025 list had an older ISIN for its symbol", async () => {
+		instrumentMaster.useSnapshot([{ trading_symbol: "SAMPLESPLIT", instrument_key: "NSE_EQ|INE111A01011" }]);
+		const stock = await holding("SAMPLESPLIT", undefined);
+
+		await syncStocks();
+		expect(await Stock.findById(stock._id).lean()).toMatchObject({
+			instrumentKey: "NSE_EQ|INE111A01029",
+			isinChange: { fromIsin: "INE111A01011", toIsin: "INE111A01029" },
+		});
+	});
+
+	it("is left alone when the old list has the same ISIN as today", async () => {
+		instrumentMaster.useSnapshot([{ trading_symbol: "STEADY", instrument_key: "NSE_EQ|INE333C01011" }]);
+		const stock = await holding("STEADY", undefined);
+		await syncStocks();
+		const synced = await Stock.findById(stock._id).lean();
+		expect(synced.isinChange).toBeUndefined();
+		expect(synced.isinConfirmed).toBe("INE333C01011");
+	});
+});
+
+describe("the ISIN on imported buys", () => {
+	it("flags a holding bought under an older ISIN even when its stored key is current", async () => {
+		const stock = await holding("SAMPLESPLIT", "NSE_EQ|INE111A01029");
+		await History.updateMany({ stockId: stock._id }, { $set: { isin: "INE111A01011" } });
+
+		await syncStocks();
+		expect((await Stock.findById(stock._id).lean()).isinChange).toMatchObject({ fromIsin: "INE111A01011" });
+	});
+
+	it("does not ask again after the user said there was no split", async () => {
+		const stock = await holding("SAMPLESPLIT", "NSE_EQ|INE111A01029");
+		await History.updateMany({ stockId: stock._id }, { $set: { isin: "INE111A01011" } });
+		await syncStocks();
+		await dismissIsinChange(userId, String(stock._id));
+
+		await syncStocks();
+		const after = await Stock.findById(stock._id).lean();
+		expect(after.isinChange).toBeUndefined();
+		expect(after.isinConfirmed).toBe("INE111A01029");
 	});
 });

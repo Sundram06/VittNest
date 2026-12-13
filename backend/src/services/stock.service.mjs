@@ -19,12 +19,16 @@ export const splitCheckError = (stock) =>
 
 export async function dismissIsinChange(userId, stockId) {
 	if (!mongoose.isValidObjectId(stockId)) return { error: "Stock not found", statusCode: 404 };
+	const flagged = await Stock.findOne({ _id: stockId, userId });
+	if (!flagged) return { error: "Stock not found", statusCode: 404 };
 	const stock = await Stock.findOneAndUpdate(
-		{ _id: stockId, userId },
-		{ $unset: { isinChange: "" } },
+		{ _id: flagged._id },
+		{
+			$unset: { isinChange: "" },
+			...(flagged.isinChange?.toIsin && { $set: { isinConfirmed: flagged.isinChange.toIsin } }),
+		},
 		{ new: true },
 	);
-	if (!stock) return { error: "Stock not found", statusCode: 404 };
 	return { stock };
 }
 

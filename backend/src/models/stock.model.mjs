@@ -14,6 +14,10 @@ const stockSchema = new Schema({
 	// Set when the ISIN moved to a newer one of the same issuer, which almost
 	// always means a split. Adds and sales wait until the user records the split
 	// or says there was none.
+	// The ISIN the holding's quantities are known to be in: set by the sync when
+	// nothing needed asking, and when the user answers a flag. A later ISIN of the
+	// same issuer is compared against it.
+	isinConfirmed: { type: String },
 	isinChange: {
 		type: new Schema(
 			{ fromIsin: String, toIsin: String, detectedAt: Date },

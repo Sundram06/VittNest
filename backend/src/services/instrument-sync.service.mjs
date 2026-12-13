@@ -14,25 +14,39 @@ export function isSplitLikeChange(fromIsin, toIsin) {
 /**
  * What to change on one stock to match its current listing. Pure, so the
  * script's dry run and the server's daily run decide the same way.
+ * `baselineIsin` is the ISIN the holding is known to be in (see `baselineIsin`).
  * `splitRecordedSinceFirstBuy` stops a flag for a split the user already entered.
  */
-export function planStockSync(stock, listed, { splitRecordedSinceFirstBuy = false, now = new Date() } = {}) {
+export function planStockSync(
+	stock,
+	listed,
+	{ baselineIsin = null, splitRecordedSinceFirstBuy = false, now = new Date() } = {},
+) {
 	const set = {};
 	if (listed.exchange_token && stock.exchangeToken !== listed.exchange_token) set.exchangeToken = listed.exchange_token;
 	if (stock.instrumentKey !== listed.instrument_key) set.instrumentKey = listed.instrument_key;
 
-	const fromIsin = isinFromKey(stock.instrumentKey);
-	if (
-		stock.quantity > 0 &&
-		!stock.isinChange &&
-		!splitRecordedSinceFirstBuy &&
-		isSplitLikeChange(fromIsin, listed.isin)
-	) {
-		set.isinChange = { fromIsin, toIsin: listed.isin, detectedAt: now };
+	if (!stock.isinChange) {
+		const flag =
+			stock.quantity > 0 && !splitRecordedSinceFirstBuy && isSplitLikeChange(baselineIsin, listed.isin);
+		if (flag) set.isinChange = { fromIsin: baselineIsin, toIsin: listed.isin, detectedAt: now };
+		else if (listed.isin && stock.isinConfirmed !== listed.isin) set.isinConfirmed = listed.isin;
 	}
 
 	const rename = listed.trading_symbol && listed.trading_symbol !== stock.stockName ? listed.trading_symbol : null;
 	return { set, rename };
+}
+
+// What the holding was bought in, best evidence first: an answer the user already
+// gave, the ISIN on its earliest imported buy (broker files carry it), its stored
+// key, and for a stock saved without one, the September 2025 list.
+async function baselineIsin(stock) {
+	if (stock.isinConfirmed) return stock.isinConfirmed;
+	const lot = await History.findOne({ stockId: stock._id, isin: { $type: "string" } })
+		.sort({ date: 1, _id: 1 })
+		.select("isin")
+		.lean();
+	return lot?.isin ?? isinFromKey(stock.instrumentKey) ?? instrumentMaster.snapshotIsin(stock.stockName);
 }
 
 async function splitRecordedSinceFirstBuy(stock) {
@@ -85,10 +99,10 @@ export async function syncStocks({ apply = true, now = new Date() } = {}) {
 			unmatched.push(stock);
 			continue;
 		}
-		const fromIsin = isinFromKey(stock.instrumentKey);
+		const fromIsin = stock.isinChange ? null : await baselineIsin(stock);
 		const recorded =
 			stock.quantity > 0 && isSplitLikeChange(fromIsin, listed.isin) ? await splitRecordedSinceFirstBuy(stock) : false;
-		const change = planStockSync(stock, listed, { splitRecordedSinceFirstBuy: recorded, now });
+		const change = planStockSync(stock, listed, { baselineIsin: fromIsin, splitRecordedSinceFirstBuy: recorded, now });
 		if (Object.keys(change.set).length || change.rename) changes.push({ stock, listed, ...change });
 	}
 
