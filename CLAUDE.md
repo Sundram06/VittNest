@@ -231,6 +231,8 @@ A stock with `isinChange` is a likely split: adds and sales answer 409 `SPLIT_CH
 
 `price-check.service.mjs` runs after each sync. Upstox's daily candles are adjusted for splits and bonuses (Adani Power reads about 130 on days it traded near 650), so every unsold buy, in today's units, is compared with its day's candle (`utils/price-check.mjs`): one more than 15% above the day's high whose ratio to the close matches a known split or bonus multiplier sets `priceHint {ratioFrom, ratioTo, lotDate, paid, adjusted, fitsFrom}`. This is the only signal for bonuses and for splits older than the bundled list. A hint never blocks, but like a flagged holding it is left unpriced (no value or P&L, out of the totals) until answered: the history explains it and opens the split dialog at that ratio, or `POST /stocks/:id/price-hint/dismiss` records it in `priceHintDismissed` so it does not return. Recording a split clears it. A split and a bonus may share an ex-date (Bajaj Finance, June 2025); only the identical action twice is refused.
 
+`conversion.service.mjs` moves a holding into the stock it became (partly paid to fully paid, a merger): `POST /stocks/:id/move/preview` and `POST /stocks/:id/move` with `{intoSymbol, ratioFrom, ratioTo, extraPerShare, date}`. Each buy is moved in place, keeping its date and broker trade id, restated in the new stock's shares with `extraPerShare` (call money) added to the cost, and its earlier form kept in `History.convertedFrom`. Target splits between the buy and the move are divided out so the replay scales correctly. The new stock is created if needed; the old one is deleted and its name added to the new one's `aliases`. Refused: sales on the old stock, a fractional result, an unlisted target, a date before the last buy. The app offers it from the "no longer listed" note ("Move into BHARTIARTL" when `convertedTo` is known, else "Move into another stock").
+
 Upstox's `/v2/instruments/search` is a fuzzy text search (autocomplete only; it can't look up a token). Zerodha's public `api.kite.trade/instruments` has the same tokens but no ISIN, so it can't build Upstox keys.
 
 ---
@@ -254,7 +256,7 @@ Upstox's `/v2/instruments/search` is a fuzzy text search (autocomplete only; it 
 **Splits, bonuses and the live instrument list: built.** See FIFO Ledger, Splits and Instruments above. Still open:
 - Price checks cover the last 5 years of candles; older buys are not checked.
 - Demergers: the listed entity keeps the token (TATAMOTORS became TMPV), but shares of the new company (TMCV) must be added by hand.
-- Moving partly-paid shares into the fully paid stock is manual.
+- A holding with sales cannot be moved into another stock; the remaining shares are moved by hand.
 - Live prices come over `wsfeeder-api.upstox.com`; REST LTP covers it when the socket is down.
 
 ---
@@ -317,6 +319,7 @@ Backend tests live in `backend/tests/` (`unit/`, `integration/`). Run with Vites
 - `instrument-sync.test.mjs`: daily sync (keys, tokens, renames, split flag, keyless stocks, unlisted and partly-paid), blocked adds and sales, clearing the flag, imports under an old symbol, adding by an old symbol, BSE-only stocks, the price check
 - `symbol-change.test.mjs`: NSE's rename file, rename chains
 - `price-check.test.mjs`: split and bonus ratios, matching buys to adjusted candles
+- `conversion.test.mjs`, `conversion-routes.test.mjs`: moving a holding into another stock (call money, mergers, target splits, refusals)
 - `ledger-actions.test.mjs`: replay with splits and bonuses (earlier sales unchanged, ex-date boundary, compounding)
 - `corporate-action.test.mjs`: recording and removing splits, fractional and starved-sale refusals, cascades
 - `split-backup.test.mjs`: splits in export, restore, merge, replace and undo
