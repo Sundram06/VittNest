@@ -49,7 +49,7 @@ async function main() {
 		}
 		const factor = (hint.ratioTo / hint.ratioFrom).toFixed(2).replace(/\.?0+$/, "");
 		console.log(
-			`  ${stock.stockName.padEnd(14)} bought ${hint.lotDate} at ${hint.paid}, adjusted price ${hint.adjusted}: about ${factor}x, a ${hint.ratioFrom}:${hint.ratioTo} split or a ${hint.ratioTo - hint.ratioFrom}:${hint.ratioFrom} bonus?`,
+			`  ${stock.stockName.padEnd(14)} bought ${hint.lotDate} at ${hint.paid}, adjusted price ${hint.adjusted}: about ${factor}x, a ${hint.ratioFrom}:${hint.ratioTo} split, a ${hint.ratioTo - hint.ratioFrom}:${hint.ratioFrom} bonus, or both?`,
 		);
 	}
 

@@ -34,7 +34,7 @@ export const hasPriceHint = (stock) => Boolean(stock?.priceHint);
 
 export function describeHint({ ratioFrom, ratioTo }) {
 	const bonus = `${ratioTo - ratioFrom}:${ratioFrom} bonus`;
-	return `a ${ratioFrom}:${ratioTo} split or a ${bonus}`;
+	return `a ${ratioFrom}:${ratioTo} split, a ${bonus}, or a mix of both`;
 }
 
 export const hintFactor = ({ ratioFrom, ratioTo }) => {

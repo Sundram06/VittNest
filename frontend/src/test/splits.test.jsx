@@ -321,7 +321,7 @@ describe("a holding whose buy price suggests a split or bonus", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Review SAMPLESPLIT" }));
 
 		const note = await screen.findByRole("note", { name: "Possible split or bonus" });
-		expect(note).toHaveTextContent("Possibly a 1:5 split or a 4:1 bonus");
+		expect(note).toHaveTextContent("Possibly a 1:5 split, a 4:1 bonus, or a mix of both");
 		expect(note).toHaveTextContent("Your buy on 2 Jan 2025 at ₹500 is about 5×");
 		expect(note).toHaveTextContent("between those dates");
 
