@@ -8,6 +8,7 @@ import { computeDormantMetrics, liveStockMetrics } from "../util/portfolioMetric
 import { rupee } from "../util/format.mjs";
 import { SplitCheckChip } from "./SplitCheck";
 import { UnlistedChip } from "./ListingStatus";
+import { exchangeLine } from "../util/stockLabels.mjs";
 
 function StockNameCell({ name, stock }) {
 	return (
@@ -29,7 +30,7 @@ function StockNameCell({ name, stock }) {
 					mt: 0.2,
 				}}
 			>
-				NSE
+				{exchangeLine(stock)}
 			</Typography>
 		</Box>
 	);

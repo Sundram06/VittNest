@@ -32,6 +32,7 @@ import { describeAction } from "../util/splits.mjs";
 import SplitDialog from "./SplitDialog";
 import { PriceHintNotice, SplitCheckNotice } from "./SplitCheck";
 import { UnlistedNotice } from "./ListingStatus";
+import { symbolLine } from "../util/stockLabels.mjs";
 
 const fmtDate = (d) => {
 	if (!d) return "–";
@@ -587,7 +588,7 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 							<StockStatusBadge isActive={isActive} />
 						</Box>
 						<Typography sx={{ fontSize: "0.68rem", color: "text.secondary", letterSpacing: "0.04em" }}>
-							NSE · {stockName}
+							{symbolLine(stock, stockName)}
 						</Typography>
 					</Box>
 					<IconButton size="small" onClick={onClose} aria-label="Close" sx={{ mt: -0.25 }}>
@@ -684,7 +685,7 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 							<StockStatusBadge isActive={isActive} />
 						</Box>
 						<Typography sx={{ fontSize: "0.72rem", color: "text.secondary", letterSpacing: "0.05em" }}>
-							NSE · {stockName} · Transaction History
+							{symbolLine(stock, stockName)} · Transaction History
 						</Typography>
 					</Box>
 					<IconButton onClick={onClose} aria-label="Close" size="small" sx={{ mt: -0.5 }}>

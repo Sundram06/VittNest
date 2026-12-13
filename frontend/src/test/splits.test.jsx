@@ -345,3 +345,21 @@ describe("a holding whose buy price suggests a split or bonus", () => {
 		await waitFor(() => expect(screen.queryByRole("note", { name: "Possible split or bonus" })).not.toBeInTheDocument());
 	});
 });
+
+describe("a renamed stock", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		fetchStocks.mockResolvedValue([{ ...stock, stockName: "NEWNAME", quantity: 10, avgPrice: 500, aliases: ["OLDNAME"] }]);
+		fetchStockHistoryById.mockResolvedValue([{ ...lot, quantitySold: 0, splitFactor: undefined }]);
+		fetchCorporateActions.mockResolvedValue([]);
+	});
+
+	it("says what it used to be called, in its row and its history", async () => {
+		renderWithProviders(<DashboardPage />, { preloadedState: signedIn() });
+		await waitForPortfolio();
+		const row = within(screen.getByRole("table")).getByText("NEWNAME").closest("tr");
+		expect(within(row).getByText("NSE · formerly OLDNAME")).toBeInTheDocument();
+		fireEvent.click(within(row).getByRole("button", { name: "History" }));
+		expect(await screen.findByText("NSE · NEWNAME · formerly OLDNAME · Transaction History")).toBeInTheDocument();
+	});
+});

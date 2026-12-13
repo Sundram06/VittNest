@@ -18,6 +18,7 @@ import { percent, rupee, signedRupee } from "../util/format.mjs";
 import { useMarketPrices } from "../context/MarketDataContext";
 import { SplitCheckChip } from "./SplitCheck";
 import { UnlistedChip } from "./ListingStatus";
+import { exchangeLine } from "../util/stockLabels.mjs";
 import { needsSplitCheck } from "../util/splits.mjs";
 
 const pct = percent;
@@ -208,7 +209,7 @@ function ActionSheet({
 				</Typography>
 				{isActive && ltp !== null && (
 					<Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 0.25 }}>
-						<Typography variant="body2" color="text.secondary">NSE</Typography>
+						<Typography variant="body2" color="text.secondary">{exchangeLine(stock)}</Typography>
 						<Typography variant="body2" fontWeight={600} sx={{ color: dayColor }}>
 							{rupee(ltp)}
 						</Typography>
@@ -220,7 +221,7 @@ function ActionSheet({
 					</Box>
 				)}
 				{isActive && ltp === null && (
-					<Typography variant="body2" color="text.secondary">NSE · price unavailable</Typography>
+					<Typography variant="body2" color="text.secondary">{exchangeLine(stock)} · price unavailable</Typography>
 				)}
 			</Box>
 
