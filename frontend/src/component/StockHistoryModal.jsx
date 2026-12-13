@@ -32,6 +32,7 @@ import { describeAction } from "../util/splits.mjs";
 import SplitDialog from "./SplitDialog";
 import { PriceHintNotice, SplitCheckNotice } from "./SplitCheck";
 import { UnlistedNotice } from "./ListingStatus";
+import MoveStockDialog from "./MoveStockDialog";
 import { symbolLine } from "../util/stockLabels.mjs";
 
 const fmtDate = (d) => {
@@ -260,6 +261,17 @@ function HistoryFooter({ totals, unrealizedPnL }) {
 	);
 }
 
+function MovedFrom({ lot, sx }) {
+	const from = lot.convertedFrom;
+	if (!from) return null;
+	return (
+		<Typography component="span" sx={{ display: "block", fontSize: "0.62rem", color: "text.disabled", ...sx }}>
+			Moved from {from.stockName}: {from.quantity} @ ₹{parseFloat(from.avgPrice).toFixed(2)}
+			{from.extraPerShare ? ` + ₹${parseFloat(from.extraPerShare).toFixed(2)} paid later` : ""}
+		</Typography>
+	);
+}
+
 function EnteredAs({ lot, sx }) {
 	if (!lot.entered) return null;
 	return (
@@ -398,6 +410,7 @@ function LotCard({ lot, index }) {
 				</Typography>
 			</Box>
 			<EnteredAs lot={lot} sx={{ pl: "18px" }} />
+			<MovedFrom lot={lot} sx={{ pl: "18px" }} />
 
 			{soldQty > 0 && (
 				<Box sx={{ display: "flex", alignItems: "center", gap: 0.6, mt: 0.3 }}>
@@ -520,6 +533,8 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 	const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 	const [splitsOpen, setSplitsOpen] = useState(false);
 	const openSplits = () => setSplitsOpen(true);
+	const [moveOpen, setMoveOpen] = useState(false);
+	const openMove = () => setMoveOpen(true);
 	const splitDialog = (
 		<SplitDialog
 			open={splitsOpen}
@@ -529,6 +544,18 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 			actions={actions}
 			isinChange={stock?.isinChange}
 			suggestion={stock?.priceHint}
+		/>
+	);
+
+	const moveDialog = (
+		<MoveStockDialog
+			open={moveOpen}
+			onClose={() => setMoveOpen(false)}
+			onMoved={() => {
+				setMoveOpen(false);
+				onClose();
+			}}
+			stock={stock}
 		/>
 	);
 
@@ -598,7 +625,7 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 
 				<Divider sx={{ flexShrink: 0 }} />
 
-				<UnlistedNotice stock={stock} />
+				<UnlistedNotice stock={stock} onMove={openMove} />
 			<SplitCheckNotice stock={stock} onRecord={openSplits} />
 			<PriceHintNotice stock={stock} onRecord={openSplits} />
 			<SplitBanner actions={actions} onManage={openSplits} />
@@ -634,6 +661,7 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 
 				<MobileFooter totals={totals} unrealizedPnL={unrealizedPnL} />
 				{splitDialog}
+				{moveDialog}
 			</SwipeableDrawer>
 		);
 	}
@@ -693,7 +721,7 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 					</IconButton>
 				</Box>
 
-				<UnlistedNotice stock={stock} sx={{ px: 3 }} />
+				<UnlistedNotice stock={stock} onMove={openMove} sx={{ px: 3 }} />
 				<SplitCheckNotice stock={stock} onRecord={openSplits} sx={{ px: 3 }} />
 				<PriceHintNotice stock={stock} onRecord={openSplits} sx={{ px: 3 }} />
 				<SplitBanner actions={actions} onManage={openSplits} sx={{ px: 3 }} />
@@ -774,6 +802,7 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 												</Typography>
 												: buyQty}
 											<EnteredAs lot={row} />
+											<MovedFrom lot={row} />
 										</TableCell>
 
 										<TableCell sx={numSx}>
@@ -821,6 +850,7 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 
 				<HistoryFooter totals={totals} unrealizedPnL={unrealizedPnL} />
 				{splitDialog}
+				{moveDialog}
 			</Box>
 		</Modal>
 	);

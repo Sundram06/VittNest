@@ -7,6 +7,8 @@ const fetchStockHistoryById = vi.fn();
 const fetchCorporateActions = vi.fn();
 const confirmNoSplit = vi.fn();
 const dismissPriceHint = vi.fn();
+const previewMove = vi.fn();
+const moveStock = vi.fn();
 const recordCorporateAction = vi.fn();
 const deleteCorporateAction = vi.fn();
 
@@ -17,6 +19,8 @@ vi.mock("../util/api/stocks.mjs", () => ({
 	deleteAllStocks: vi.fn(),
 	confirmNoSplit: (...a) => confirmNoSplit(...a),
 	dismissPriceHint: (...a) => dismissPriceHint(...a),
+	previewMove: (...a) => previewMove(...a),
+	moveStock: (...a) => moveStock(...a),
 }));
 
 vi.mock("../util/api/history.mjs", () => ({
@@ -286,6 +290,7 @@ describe("a holding no longer listed on NSE", () => {
 		const note = await screen.findByRole("note", { name: "Listing status" });
 		expect(note).toHaveTextContent("SAMPLEPP is no longer listed on NSE");
 		expect(note).toHaveTextContent("converted into fully paid SAMPLEFP shares");
+		expect(within(note).getByRole("button", { name: "Move into SAMPLEFP" })).toBeInTheDocument();
 		expect(screen.queryByRole("button", { name: "Record a split or bonus" })).not.toBeInTheDocument();
 	});
 });
@@ -374,5 +379,77 @@ describe("a share listed only on BSE", () => {
 		await waitForPortfolio();
 		const row = within(screen.getByRole("table")).getByText("BSEONLY").closest("tr");
 		expect(within(row).getByText("BSE")).toBeInTheDocument();
+	});
+});
+
+describe("moving a holding into the stock it became", () => {
+	const preview = {
+		from: { stockName: "SAMPLEPP", quantity: 10 },
+		into: { stockName: "SAMPLEFP", exists: false, exchange: "NSE", before: null, after: { quantity: 10, avgPrice: 900 } },
+		moves: [{ date: "2025-01-06", from: { quantity: 10, price: 500 }, to: { quantity: 10, price: 900 } }],
+		cost: 9000,
+	};
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		fetchStocks.mockResolvedValue([
+			{ ...stock, stockName: "SAMPLEPP", quantity: 10, avgPrice: 500, unlisted: { since: "2026-12-12", convertedTo: "SAMPLEFP" } },
+		]);
+		fetchStockHistoryById.mockResolvedValue([{ ...lot, quantitySold: 0, splitFactor: undefined, avgPrice: 500 }]);
+		fetchCorporateActions.mockResolvedValue([]);
+		previewMove.mockResolvedValue(preview);
+		moveStock.mockResolvedValue({ stock: { _id: "s9" }, preview });
+	});
+
+	async function openMove() {
+		renderWithProviders(<DashboardPage />, { preloadedState: signedIn() });
+		await waitForPortfolio();
+		const row = within(screen.getByRole("table")).getByText("SAMPLEPP").closest("tr");
+		fireEvent.click(within(row).getByRole("button", { name: "History" }));
+		fireEvent.click(await screen.findByRole("button", { name: "Move into SAMPLEFP" }));
+		return screen.findByRole("dialog", { name: /Move into another stock/ });
+	}
+
+	it("starts at the suggested stock and shows the server's preview before moving", async () => {
+		const dialog = await openMove();
+		expect(within(dialog).getByLabelText("Became")).toHaveValue("SAMPLEFP");
+		const confirm = within(dialog).getByRole("button", { name: "Move" });
+		expect(confirm).toBeDisabled();
+
+		fireEvent.change(within(dialog).getByLabelText(/Paid later/), { target: { value: "400" } });
+		fireEvent.change(within(dialog).getByLabelText("Date of the new shares"), { target: { value: "2025-06-02" } });
+
+		expect(await within(dialog).findByText("10 SAMPLEPP → 10 SAMPLEFP", {}, { timeout: 3000 })).toBeInTheDocument();
+		expect(previewMove).toHaveBeenLastCalledWith("s1", {
+			intoSymbol: "SAMPLEFP",
+			ratioFrom: 1,
+			ratioTo: 1,
+			extraPerShare: 400,
+			date: "2025-06-02",
+		});
+		expect(within(dialog).getByText(/becomes 10 @ ₹900/)).toBeInTheDocument();
+
+		fireEvent.click(within(dialog).getByRole("button", { name: "Move into SAMPLEFP" }));
+		await waitFor(() => expect(moveStock).toHaveBeenCalledWith("s1", expect.objectContaining({ intoSymbol: "SAMPLEFP", extraPerShare: 400 })));
+	});
+
+	it("shows why the server refuses and keeps the move disabled", async () => {
+		previewMove.mockRejectedValue(new Error("SAMPLEPP has sales recorded."));
+		const dialog = await openMove();
+		fireEvent.change(within(dialog).getByLabelText("Date of the new shares"), { target: { value: "2025-06-02" } });
+		expect(await within(dialog).findByText("SAMPLEPP has sales recorded.", {}, { timeout: 3000 })).toBeInTheDocument();
+		expect(within(dialog).getByRole("button", { name: "Move" })).toBeDisabled();
+	});
+
+	it("shows where a moved buy came from", async () => {
+		fetchStocks.mockResolvedValue([{ ...stock, stockName: "SAMPLEFP", quantity: 10, avgPrice: 900, aliases: ["SAMPLEPP"] }]);
+		fetchStockHistoryById.mockResolvedValue([
+			{ ...lot, quantity: 10, avgPrice: 900, quantitySold: 0, convertedFrom: { stockName: "SAMPLEPP", quantity: 10, avgPrice: 500, extraPerShare: 400 } },
+		]);
+		renderWithProviders(<DashboardPage />, { preloadedState: signedIn() });
+		await waitForPortfolio();
+		const row = within(screen.getByRole("table")).getByText("SAMPLEFP").closest("tr");
+		fireEvent.click(within(row).getByRole("button", { name: "History" }));
+		expect(await screen.findByText("Moved from SAMPLEPP: 10 @ ₹500.00 + ₹400.00 paid later")).toBeInTheDocument();
 	});
 });

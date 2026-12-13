@@ -16,3 +16,9 @@ export const confirmNoSplit = (stockId) =>
 
 export const dismissPriceHint = (stockId) =>
 	apiJson(`/stocks/${stockId}/price-hint/dismiss`, { method: "POST", fallback: "Unable to update the stock" });
+
+export const previewMove = (stockId, move) =>
+	apiJson(`/stocks/${stockId}/move/preview`, { method: "POST", body: move, fallback: "Unable to preview the move" });
+
+export const moveStock = (stockId, move) =>
+	apiJson(`/stocks/${stockId}/move`, { method: "POST", body: move, fallback: "Unable to move the shares" });
