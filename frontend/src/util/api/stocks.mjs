@@ -13,3 +13,6 @@ export const deleteAllStocks = () =>
 
 export const confirmNoSplit = (stockId) =>
 	apiJson(`/stocks/${stockId}/no-split`, { method: "POST", fallback: "Unable to update the stock" });
+
+export const dismissPriceHint = (stockId) =>
+	apiJson(`/stocks/${stockId}/price-hint/dismiss`, { method: "POST", fallback: "Unable to update the stock" });

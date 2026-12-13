@@ -28,3 +28,18 @@ export function toStoredRatio(type, first, second) {
 
 // Set by the server when the stock's ISIN moved to a newer one of the same issuer.
 export const needsSplitCheck = (stock) => Boolean(stock?.isinChange);
+
+// Set by the daily price check: a purchase sits far above the split-adjusted price of its day.
+export const hasPriceHint = (stock) => Boolean(stock?.priceHint);
+
+export function describeHint({ ratioFrom, ratioTo }) {
+	const bonus = `${ratioTo - ratioFrom}:${ratioFrom} bonus`;
+	return `a ${ratioFrom}:${ratioTo} split or a ${bonus}`;
+}
+
+export const hintFactor = ({ ratioFrom, ratioTo }) => {
+	const f = ratioTo / ratioFrom;
+	return Number.isInteger(f) ? String(f) : f.toFixed(2).replace(/0$/, "");
+};
+
+export const fmtShortDate = (day) => shortDate(`${String(day).slice(0, 10)}T00:00:00.000Z`);

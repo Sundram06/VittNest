@@ -1,5 +1,5 @@
 import PropTypes from "prop-types";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
 	Alert,
@@ -20,7 +20,7 @@ import { alpha } from "@mui/material/styles";
 import CloseIcon from "@mui/icons-material/Close";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { deleteCorporateAction, recordCorporateAction } from "../util/api/corporateActions.mjs";
-import { actionRatioLabel, describeAction, toStoredRatio } from "../util/splits.mjs";
+import { actionRatioLabel, describeAction, describeHint, fmtShortDate, toStoredRatio } from "../util/splits.mjs";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -103,13 +103,23 @@ RecordedAction.propTypes = {
 	disabled: PropTypes.bool,
 };
 
-export default function SplitDialog({ open, onClose, stockId, stockName, actions, isinChange }) {
+export default function SplitDialog({ open, onClose, stockId, stockName, actions, isinChange, suggestion }) {
 	const theme = useTheme();
 	const queryClient = useQueryClient();
 	const refresh = () =>
 		["stocks", "history", "corporateActions"].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
 	const [form, setForm] = useState(blankForm);
 	const [error, setError] = useState(null);
+
+	// Opening with a price-check suggestion starts the form at that ratio; the user
+	// still picks split or bonus and enters the ex-date.
+	const suggestedFrom = suggestion?.ratioFrom;
+	const suggestedTo = suggestion?.ratioTo;
+	useEffect(() => {
+		if (open && suggestedFrom && suggestedTo) {
+			setForm({ ...blankForm, first: String(suggestedFrom), second: String(suggestedTo) });
+		}
+	}, [open, suggestedFrom, suggestedTo]);
 
 	const first = Number(form.first);
 	const second = Number(form.second);
@@ -187,6 +197,14 @@ export default function SplitDialog({ open, onClose, stockId, stockName, actions
 					<Alert severity="info" sx={{ mb: 2, fontSize: "0.75rem" }}>
 						Its ISIN changed from {isinChange.fromIsin} to {isinChange.toIsin}. Enter the ratio and ex-date
 						from the company&apos;s announcement; NSE lists them under corporate actions.
+					</Alert>
+				)}
+
+				{suggestion && !isinChange && (
+					<Alert severity="info" sx={{ mb: 2, fontSize: "0.75rem" }}>
+						Your buy prices suggest {describeHint(suggestion)} after {fmtShortDate(suggestion.lotDate)}
+						{suggestion.fitsFrom ? ` and before ${fmtShortDate(suggestion.fitsFrom)}` : ""}. Check the
+						company&apos;s announcement for the exact ratio and ex-date.
 					</Alert>
 				)}
 
@@ -292,4 +310,10 @@ SplitDialog.propTypes = {
 	stockName: PropTypes.string.isRequired,
 	actions: PropTypes.array.isRequired,
 	isinChange: PropTypes.shape({ fromIsin: PropTypes.string, toIsin: PropTypes.string }),
+	suggestion: PropTypes.shape({
+		ratioFrom: PropTypes.number,
+		ratioTo: PropTypes.number,
+		lotDate: PropTypes.string,
+		fitsFrom: PropTypes.string,
+	}),
 };

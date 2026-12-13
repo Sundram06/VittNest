@@ -2,16 +2,20 @@ import PropTypes from "prop-types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Alert, Box, Button, Tooltip, Typography, useTheme } from "@mui/material";
 import { alpha } from "@mui/material/styles";
-import { confirmNoSplit } from "../util/api/stocks.mjs";
-import { needsSplitCheck } from "../util/splits.mjs";
+import { confirmNoSplit, dismissPriceHint } from "../util/api/stocks.mjs";
+import { describeHint, fmtShortDate, hasPriceHint, hintFactor, needsSplitCheck } from "../util/splits.mjs";
+import { rupee } from "../util/format.mjs";
 
 const compactButtonSx = { minWidth: 0, px: 1.25, py: 0.4, fontSize: "0.74rem", lineHeight: 1.6, borderRadius: 1 };
 
 export function SplitCheckChip({ stock }) {
 	const theme = useTheme();
-	if (!needsSplitCheck(stock)) return null;
+	if (!needsSplitCheck(stock) && !hasPriceHint(stock)) return null;
+	const title = needsSplitCheck(stock)
+		? "Its ISIN changed, which usually means a split. Open its history to confirm."
+		: "Your buy price looks like it is from before a split or bonus. Open its history to check.";
 	return (
-		<Tooltip title="Its ISIN changed, which usually means a split. Open its history to confirm.">
+		<Tooltip title={title}>
 			<Box
 				component="span"
 				sx={{
@@ -66,6 +70,7 @@ export function SplitCheckNotice({ stock, onRecord, sx }) {
 			<Typography sx={{ fontSize: "0.72rem", color: "text.secondary", lineHeight: 1.5 }}>
 				Its ISIN changed from {fromIsin} to {toIsin}. Your holding still shows the old share count, so
 				adding and selling are paused until you record the split or confirm nothing changed.
+				{hasPriceHint(stock) && ` Your buy prices suggest ${describeHint(stock.priceHint)}.`}
 			</Typography>
 			{noSplit.isError && (
 				<Alert severity="error" sx={{ mt: 1, py: 0 }}>
@@ -91,11 +96,72 @@ export function SplitCheckNotice({ stock, onRecord, sx }) {
 }
 SplitCheckNotice.propTypes = { stock: PropTypes.object, onRecord: PropTypes.func.isRequired, sx: PropTypes.object };
 
+// For a holding whose buy price, not its ISIN, suggests a missing split or bonus.
+// Only advice: nothing is paused.
+export function PriceHintNotice({ stock, onRecord, sx }) {
+	const theme = useTheme();
+	const queryClient = useQueryClient();
+	const dismiss = useMutation({
+		mutationFn: () => dismissPriceHint(stock._id),
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: ["stocks"] }),
+	});
+	if (!hasPriceHint(stock) || needsSplitCheck(stock)) return null;
+	const hint = stock.priceHint;
+
+	return (
+		<Box
+			role="note"
+			aria-label="Possible split or bonus"
+			sx={{
+				px: 2,
+				py: 1.25,
+				bgcolor: alpha(theme.palette.primary.main, theme.palette.mode === "dark" ? 0.12 : 0.07),
+				borderBottom: `1px solid ${theme.palette.divider}`,
+				borderLeft: `3px solid ${theme.palette.primary.main}`,
+				flexShrink: 0,
+				...sx,
+			}}
+		>
+			<Typography sx={{ fontSize: "0.8rem", fontWeight: 700, mb: 0.25 }}>
+				Possibly {describeHint(hint)}
+			</Typography>
+			<Typography sx={{ fontSize: "0.72rem", color: "text.secondary", lineHeight: 1.5 }}>
+				Your buy on {fmtShortDate(hint.lotDate)} at {rupee(hint.paid)} is about {hintFactor(hint)}× NSE&apos;s
+				split-adjusted price that day ({rupee(hint.adjusted)}).
+				{hint.fitsFrom
+					? ` Your buys from ${fmtShortDate(hint.fitsFrom)} fit, so it happened between those dates.`
+					: " It happened after that date."}
+			</Typography>
+			{dismiss.isError && (
+				<Alert severity="error" sx={{ mt: 1, py: 0 }}>
+					{dismiss.error.message}
+				</Alert>
+			)}
+			<Box sx={{ display: "flex", gap: 1, mt: 1 }}>
+				<Button size="small" variant="contained" onClick={onRecord} sx={compactButtonSx}>
+					Record it
+				</Button>
+				<Button
+					size="small"
+					color="inherit"
+					onClick={() => dismiss.mutate()}
+					disabled={dismiss.isPending}
+					sx={{ ...compactButtonSx, color: "text.secondary" }}
+				>
+					Dismiss
+				</Button>
+			</Box>
+		</Box>
+	);
+}
+PriceHintNotice.propTypes = { stock: PropTypes.object, onRecord: PropTypes.func.isRequired, sx: PropTypes.object };
+
 // Above the holdings, so a flagged stock is noticed without opening it.
 export function SplitCheckSummary({ stocks, onReview }) {
 	const theme = useTheme();
-	const flagged = stocks.filter((s) => s.quantity > 0 && needsSplitCheck(s));
+	const flagged = stocks.filter((s) => s.quantity > 0 && (needsSplitCheck(s) || hasPriceHint(s)));
 	if (!flagged.length) return null;
+	const paused = flagged.some(needsSplitCheck);
 	return (
 		<Box
 			role="region"
@@ -110,10 +176,14 @@ export function SplitCheckSummary({ stocks, onReview }) {
 			}}
 		>
 			<Typography sx={{ fontSize: "0.82rem", fontWeight: 700 }}>
-				{flagged.length === 1 ? "1 holding may have split" : `${flagged.length} holdings may have split`}
+				{flagged.length === 1
+					? "1 holding may need a split or bonus recorded"
+					: `${flagged.length} holdings may need a split or bonus recorded`}
 			</Typography>
 			<Typography sx={{ fontSize: "0.72rem", color: "text.secondary", mb: 0.75 }}>
-				Their ISIN changed. Adding and selling are paused until you confirm.
+				{paused
+					? "Adding and selling are paused for those marked paused until you confirm."
+					: "Their buy prices are from before a split or bonus the app does not know about."}
 			</Typography>
 			<Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
 				{flagged.map((s) => (
@@ -126,7 +196,8 @@ export function SplitCheckSummary({ stocks, onReview }) {
 						aria-label={`Review ${s.stockName}`}
 						sx={{ ...compactButtonSx, borderColor: "divider" }}
 					>
-						{s.stockName} · Review
+						{s.stockName}
+						{needsSplitCheck(s) ? " · paused" : ""} · Review
 					</Button>
 				))}
 			</Box>

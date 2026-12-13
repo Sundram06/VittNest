@@ -6,6 +6,7 @@ const fetchStocks = vi.fn();
 const fetchStockHistoryById = vi.fn();
 const fetchCorporateActions = vi.fn();
 const confirmNoSplit = vi.fn();
+const dismissPriceHint = vi.fn();
 const recordCorporateAction = vi.fn();
 const deleteCorporateAction = vi.fn();
 
@@ -15,6 +16,7 @@ vi.mock("../util/api/stocks.mjs", () => ({
 	deleteStock: vi.fn(),
 	deleteAllStocks: vi.fn(),
 	confirmNoSplit: (...a) => confirmNoSplit(...a),
+	dismissPriceHint: (...a) => dismissPriceHint(...a),
 }));
 
 vi.mock("../util/api/history.mjs", () => ({
@@ -224,7 +226,8 @@ describe("a holding the server flagged as a likely split", () => {
 		await waitForPortfolio();
 
 		const summary = screen.getByRole("region", { name: "Stocks that may have split" });
-		expect(summary).toHaveTextContent("1 holding may have split");
+		expect(summary).toHaveTextContent("1 holding may need a split or bonus recorded");
+		expect(summary).toHaveTextContent("paused");
 
 		const row = within(screen.getByRole("table")).getByText("SAMPLESPLIT").closest("tr");
 		expect(within(row).getByText("SPLIT?")).toBeInTheDocument();
@@ -283,5 +286,60 @@ describe("a holding no longer listed on NSE", () => {
 		const note = await screen.findByRole("note", { name: "Listing status" });
 		expect(note).toHaveTextContent("SAMPLEPP is no longer listed on NSE");
 		expect(note).toHaveTextContent("converted into fully paid SAMPLEFP shares");
+	});
+});
+
+describe("a holding whose buy price suggests a split or bonus", () => {
+	const hinted = {
+		...stock,
+		quantity: 10,
+		avgPrice: 500,
+		priceHint: { ratioFrom: 1, ratioTo: 5, lotDate: "2025-01-02", paid: 500, adjusted: 100, fitsFrom: "2025-06-02" },
+	};
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+		fetchStocks.mockResolvedValue([hinted]);
+		fetchStockHistoryById.mockResolvedValue([{ ...lot, quantitySold: 0, splitFactor: undefined }]);
+		fetchCorporateActions.mockResolvedValue([]);
+		dismissPriceHint.mockResolvedValue({});
+	});
+
+	it("is listed and marked, but can still be added to and sold", async () => {
+		renderWithProviders(<DashboardPage />, { preloadedState: signedIn() });
+		await waitForPortfolio();
+		const summary = screen.getByRole("region", { name: "Stocks that may have split" });
+		expect(summary).not.toHaveTextContent("paused");
+		const row = within(screen.getByRole("table")).getByText("SAMPLESPLIT").closest("tr");
+		expect(within(row).getByText("SPLIT?")).toBeInTheDocument();
+		expect(within(row).getByRole("button", { name: "Sell" })).toBeEnabled();
+	});
+
+	it("explains the evidence and opens the dialog at the suggested ratio", async () => {
+		renderWithProviders(<DashboardPage />, { preloadedState: signedIn() });
+		await waitForPortfolio();
+		fireEvent.click(screen.getByRole("button", { name: "Review SAMPLESPLIT" }));
+
+		const note = await screen.findByRole("note", { name: "Possible split or bonus" });
+		expect(note).toHaveTextContent("Possibly a 1:5 split or a 4:1 bonus");
+		expect(note).toHaveTextContent("Your buy on 2 Jan 2025 at ₹500 is about 5×");
+		expect(note).toHaveTextContent("between those dates");
+
+		fireEvent.click(within(note).getByRole("button", { name: "Record it" }));
+		const dialog = await screen.findByRole("dialog", { name: /Splits and bonuses/ });
+		expect(within(dialog).getByLabelText("Old shares")).toHaveValue("1");
+		expect(within(dialog).getByLabelText("New shares")).toHaveValue("5");
+		expect(within(dialog).getByText(/after 2 Jan 2025 and before 2 Jun 2025/)).toBeInTheDocument();
+	});
+
+	it("can be dismissed", async () => {
+		renderWithProviders(<DashboardPage />, { preloadedState: signedIn() });
+		await waitForPortfolio();
+		fireEvent.click(screen.getByRole("button", { name: "Review SAMPLESPLIT" }));
+		const note = await screen.findByRole("note", { name: "Possible split or bonus" });
+		fetchStocks.mockResolvedValue([{ ...hinted, priceHint: undefined }]);
+		fireEvent.click(within(note).getByRole("button", { name: "Dismiss" }));
+		await waitFor(() => expect(dismissPriceHint).toHaveBeenCalledWith("s1"));
+		await waitFor(() => expect(screen.queryByRole("note", { name: "Possible split or bonus" })).not.toBeInTheDocument());
 	});
 });
