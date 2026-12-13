@@ -34,7 +34,11 @@ export async function extractData() {
 					securityType === "" ||
 					securityType?.toUpperCase() === "NORMAL" ||
 					securityType?.toUpperCase() === "EQ";
-				return isEq && isNormal;
+				// Every company's equity share too, in any series (BE, SM, partly paid):
+				// the daily sync reads a holding's earlier ISIN from this file.
+				const isEquityShare =
+					it.segment === "NSE_EQ" && /^IN[E9][0-9A-Z]{4}01[0-9A-Z]{2}[0-9]$/.test(it.isin || "");
+				return (isEq && isNormal) || isEquityShare;
 			})
 			.map((it) => ({
 				name:
