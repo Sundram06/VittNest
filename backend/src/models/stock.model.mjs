@@ -25,6 +25,25 @@ const stockSchema = new Schema({
 		type: new Schema({ since: Date, convertedTo: String }, { _id: false }),
 		default: undefined,
 	},
+	// Set by the daily price check when a held purchase is far above Upstox's
+	// split-adjusted price for its day: a split or bonus may be missing. Only a
+	// hint; nothing is blocked. priceHintDismissed holds the hint the user waved off.
+	priceHint: {
+		type: new Schema(
+			{
+				ratioFrom: Number,
+				ratioTo: Number,
+				lotDate: String,
+				paid: Number,
+				adjusted: Number,
+				fitsFrom: String,
+				checkedAt: Date,
+			},
+			{ _id: false },
+		),
+		default: undefined,
+	},
+	priceHintDismissed: { type: String },
 	isinChange: {
 		type: new Schema(
 			{ fromIsin: String, toIsin: String, detectedAt: Date },

@@ -5,6 +5,7 @@ import { instrumentMaster } from "./instrument-master.service.mjs";
 import { portfolioEvents } from "./portfolio-events.mjs";
 import { addLotAndRebuild, withTransaction } from "./ledger.service.mjs";
 import { checkTradingDate } from "./market-calendar.service.mjs";
+import { hintKey } from "../utils/price-check.mjs";
 
 // Adding or selling at pre-split quantities would put the ledger out of step
 // with the demat account, so both wait until the user answers.
@@ -29,6 +30,18 @@ export async function dismissIsinChange(userId, stockId) {
 		},
 		{ new: true },
 	);
+	return { stock };
+}
+
+export async function dismissPriceHint(userId, stockId) {
+	if (!mongoose.isValidObjectId(stockId)) return { error: "Stock not found", statusCode: 404 };
+	const stock = await Stock.findOne({ _id: stockId, userId });
+	if (!stock) return { error: "Stock not found", statusCode: 404 };
+	if (stock.priceHint) {
+		stock.priceHintDismissed = hintKey(stock.priceHint);
+		stock.priceHint = undefined;
+		await stock.save();
+	}
 	return { stock };
 }
 

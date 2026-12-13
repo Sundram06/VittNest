@@ -66,6 +66,7 @@ export async function recordCorporateAction(userId, { stockId, type, exDate, rat
 		}
 		if (stock.isinChange?.toIsin) stock.isinConfirmed = stock.isinChange.toIsin;
 		stock.isinChange = undefined;
+		stock.priceHint = undefined;
 		const [action] = await CorporateAction.create(
 			[{ userId: stock.userId, stockId: stock._id, type, exDate: startOfUtcDay(exDate), ratioFrom, ratioTo }],
 			{ session },

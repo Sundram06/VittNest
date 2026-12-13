@@ -6,6 +6,7 @@ const listStocksForUserMock = vi.fn();
 const deleteAllStocksMock = vi.fn();
 const deleteStockByIdMock = vi.fn();
 const dismissIsinChangeMock = vi.fn();
+const dismissPriceHintMock = vi.fn();
 const listHistoryForUserMock = vi.fn();
 const createHistoryMock = vi.fn();
 const sellHistoryMock = vi.fn();
@@ -23,6 +24,7 @@ vi.mock("../../src/services/stock.service.mjs", () => ({
 	deleteAllStocks: deleteAllStocksMock,
 	deleteStockById: deleteStockByIdMock,
 	dismissIsinChange: dismissIsinChangeMock,
+	dismissPriceHint: dismissPriceHintMock,
 	splitCheckError: () => null,
 }));
 
@@ -136,5 +138,12 @@ describe("portfolio routes with authenticated context", () => {
 			.send({ stockId: "s1", quantity: 1, avgPrice: 10 });
 		expect(res.status).toBe(409);
 		expect(res.body).toMatchObject({ message: "check split", code: "SPLIT_CHECK_NEEDED" });
+	});
+
+	it("POST /stocks/:id/price-hint/dismiss waves off the hint for the request user", async () => {
+		dismissPriceHintMock.mockResolvedValueOnce({ stock: { _id: "s1" } });
+		const res = await request(app).post("/stocks/s1/price-hint/dismiss").set("Authorization", "Bearer fake-token");
+		expect(res.status).toBe(200);
+		expect(dismissPriceHintMock).toHaveBeenCalledWith("test-user-id", "s1");
 	});
 });

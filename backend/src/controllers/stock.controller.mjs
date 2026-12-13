@@ -3,6 +3,7 @@ import {
 	deleteAllStocks,
 	deleteStockById,
 	dismissIsinChange,
+	dismissPriceHint,
 	listStocksForUser,
 } from "../services/stock.service.mjs";
 
@@ -13,6 +14,12 @@ export const createStock = async (req, res) => {
 		return res.status(stock.statusCode).json({ message: stock.error, ...(stock.code && { code: stock.code }) });
 	}
 	return res.json(stock);
+};
+
+export const ignorePriceHint = async (req, res) => {
+	const result = await dismissPriceHint(req.userId, req.params.id);
+	if (result.error) return res.status(result.statusCode).json({ message: result.error });
+	return res.json({ stock: result.stock });
 };
 
 export const confirmNoSplit = async (req, res) => {

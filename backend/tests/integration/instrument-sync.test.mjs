@@ -10,7 +10,8 @@ const { CorporateAction, History, SellEvent, Stock } = await import("../../src/m
 const { instrumentMaster } = await import("../../src/services/instrument-master.service.mjs");
 const { syncStocks } = await import("../../src/services/instrument-sync.service.mjs");
 const { loadBundledSymbolChanges, useSymbolChanges } = await import("../../src/services/symbol-change.service.mjs");
-const { createStockForUser, dismissIsinChange } = await import("../../src/services/stock.service.mjs");
+const { createStockForUser, dismissIsinChange, dismissPriceHint } = await import("../../src/services/stock.service.mjs");
+const { checkPrices } = await import("../../src/services/price-check.service.mjs");
 const { createHistory, sellHistory } = await import("../../src/services/history.service.mjs");
 const { commitImport } = await import("../../src/services/transfer/commit.service.mjs");
 const { recordCorporateAction } = await import("../../src/services/corporate-action.service.mjs");
@@ -288,5 +289,61 @@ describe("a renamed stock saved without a key", () => {
 			instrumentKey: "NSE_EQ|INE222B01011",
 			exchangeToken: "1002",
 		});
+	});
+});
+
+describe("daily price check", () => {
+	const adjustedAround100 = async () => [
+		{ date: "2025-01-02", price: 100, high: 102, low: 98 },
+		{ date: "2026-01-05", price: 101, high: 103, low: 99 },
+	];
+
+	it("hints at a split for a holding bought far above the adjusted price, without blocking it", async () => {
+		const stock = await holding("STEADY", "NSE_EQ|INE333C01011");
+		const now = new Date("2026-12-12T00:00:00.000Z");
+
+		await checkPrices({ candlesFor: adjustedAround100, now });
+		const hinted = await Stock.findById(stock._id).lean();
+		expect(hinted.priceHint).toMatchObject({ ratioFrom: 1, ratioTo: 5, lotDate: "2025-01-02", paid: 500, adjusted: 100 });
+		expect(hinted.isinChange).toBeUndefined();
+
+		const sold = await sellHistory(userId, { stockId: stock._id, quantity: 1, avgPrice: 600, date: d("2026-12-01") });
+		expect(sold.error).toBeUndefined();
+	});
+
+	it("does not bring back a hint the user dismissed", async () => {
+		const stock = await holding("STEADY", "NSE_EQ|INE333C01011");
+		await checkPrices({ candlesFor: adjustedAround100 });
+		await dismissPriceHint(userId, String(stock._id));
+
+		const { changes } = await checkPrices({ candlesFor: adjustedAround100 });
+		expect(changes).toHaveLength(0);
+		expect((await Stock.findById(stock._id).lean()).priceHint).toBeUndefined();
+	});
+
+	it("is satisfied once the split is recorded", async () => {
+		const stock = await holding("STEADY", "NSE_EQ|INE333C01011");
+		await checkPrices({ candlesFor: adjustedAround100 });
+		await recordCorporateAction(userId, {
+			stockId: String(stock._id),
+			type: "SPLIT",
+			exDate: d("2025-06-02"),
+			ratioFrom: 1,
+			ratioTo: 5,
+		});
+		expect((await Stock.findById(stock._id).lean()).priceHint).toBeUndefined();
+		expect((await checkPrices({ candlesFor: adjustedAround100 })).changes).toHaveLength(0);
+	});
+
+	it("keeps an existing hint when prices cannot be fetched", async () => {
+		const stock = await holding("STEADY", "NSE_EQ|INE333C01011");
+		await checkPrices({ candlesFor: adjustedAround100 });
+		const result = await checkPrices({
+			candlesFor: async () => {
+				throw new Error("Upstox down");
+			},
+		});
+		expect(result.failed).toBe(1);
+		expect((await Stock.findById(stock._id).lean()).priceHint).toBeDefined();
 	});
 });

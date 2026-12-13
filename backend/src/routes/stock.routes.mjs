@@ -3,6 +3,7 @@ import { authenticateJWT } from "../middlewares/authenticate-jwt.mjs";
 import { asyncHandler } from "../utils/async-handler.mjs";
 import {
 	confirmNoSplit,
+	ignorePriceHint,
 	createStock,
 	listStocks,
 	removeAllStocks,
@@ -18,5 +19,6 @@ router.get("/stocks", authenticateJWT, asyncHandler(listStocks));
 router.delete("/stocks", authenticateJWT, asyncHandler(removeAllStocks));
 router.delete("/stocks/:id", authenticateJWT, asyncHandler(removeStock));
 router.post("/stocks/:id/no-split", authenticateJWT, asyncHandler(confirmNoSplit));
+router.post("/stocks/:id/price-hint/dismiss", authenticateJWT, asyncHandler(ignorePriceHint));
 
 export default router;

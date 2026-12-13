@@ -12,6 +12,7 @@ import { Stock } from "../src/models/index.mjs";
 import { refreshFromUpstox } from "../src/services/instrument-master.service.mjs";
 import { syncStocks } from "../src/services/instrument-sync.service.mjs";
 import { refreshSymbolChanges } from "../src/services/symbol-change.service.mjs";
+import { checkPrices } from "../src/services/price-check.service.mjs";
 
 const APPLY = process.argv.includes("--apply");
 
@@ -38,15 +39,30 @@ async function main() {
 	}
 	console.log(`\n${preview.changes.length} to change, ${preview.unmatched.length} not found.`);
 
-	if (APPLY && preview.changes.length) {
+	// Against the keys as they are now; after --apply the next server run uses the updated ones.
+	const prices = await checkPrices({ apply: false });
+	console.log(`\nPrice check: ${prices.checked} held stocks, ${prices.failed} could not be fetched.`);
+	for (const { stock, hint } of prices.changes) {
+		if (!hint) {
+			console.log(`  ${stock.stockName.padEnd(14)} earlier hint no longer applies`);
+			continue;
+		}
+		const factor = (hint.ratioTo / hint.ratioFrom).toFixed(2).replace(/\.?0+$/, "");
+		console.log(
+			`  ${stock.stockName.padEnd(14)} bought ${hint.lotDate} at ${hint.paid}, adjusted price ${hint.adjusted}: about ${factor}x, a ${hint.ratioFrom}:${hint.ratioTo} split or a ${hint.ratioTo - hint.ratioFrom}:${hint.ratioFrom} bonus?`,
+		);
+	}
+
+	if (APPLY && (preview.changes.length || prices.changes.length)) {
 		const dir = path.resolve("backups");
 		fs.mkdirSync(dir, { recursive: true });
 		const file = path.join(dir, `instrument-sync-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
-		const ids = preview.changes.map((c) => c.stock._id);
+		const ids = [...preview.changes, ...prices.changes].map((c) => c.stock._id);
 		fs.writeFileSync(file, JSON.stringify(await Stock.find({ _id: { $in: ids } }).lean(), null, 2));
 		console.log(`Backup written: ${file}`);
 		const { changes } = await syncStocks({ apply: true });
-		console.log(`Updated ${changes.length} stock(s).`);
+		const priced = await checkPrices({ apply: true });
+		console.log(`Updated ${changes.length} stock(s); ${priced.changes.length} price hint(s) changed.`);
 	}
 	await mongoose.disconnect();
 }
