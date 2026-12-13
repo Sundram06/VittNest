@@ -24,7 +24,7 @@ const HEADER =
 	"symbol,isin,trade_date,exchange,segment,series,trade_type,auction,quantity,price,trade_id,order_id,order_execution_time";
 
 const row = ({ symbol = "INFY", date = "2025-01-06", side = "buy", qty = 10, price = 1500, tradeId = "1", orderId = "O1", time }) =>
-	[symbol, "INE009A01021", date, "NSE", "EQ", "EQ", side, "false", qty, price, tradeId, orderId, time ?? `${date}T10:42:33`].join(",");
+	[symbol, symbol === "INFY" ? "INE009A01021" : "INE999Z01019", date, "NSE", "EQ", "EQ", side, "false", qty, price, tradeId, orderId, time ?? `${date}T10:42:33`].join(",");
 
 const tradebook = (...rows) => [HEADER, ...rows].join("\n");
 

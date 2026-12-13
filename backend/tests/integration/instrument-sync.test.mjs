@@ -347,3 +347,56 @@ describe("daily price check", () => {
 		expect((await Stock.findById(stock._id).lean()).priceHint).toBeDefined();
 	});
 });
+
+describe("using a stock's old symbol after a rename", () => {
+	const renamed = () => useSymbolChanges(new Map([["OLDNAME", { to: "NEWNAME", date: new Date("2025-04-09") }]]), "test");
+	const csv = (...rows) =>
+		[
+			"symbol,isin,trade_date,exchange,segment,series,trade_type,auction,quantity,price,trade_id,order_id,order_execution_time",
+			...rows,
+		].join("\n");
+
+	it("adds to the renamed stock instead of starting a second one", async () => {
+		const stock = await holding("NEWNAME", "NSE_EQ|INE222B01011");
+		await Stock.updateOne({ _id: stock._id }, { $set: { aliases: ["OLDNAME"] } });
+		await createStockForUser(userId, { stockName: "OLDNAME", quantity: 2, avgPrice: 510, date: d("2025-02-03") });
+
+		expect(await Stock.countDocuments({ userId })).toBe(1);
+		expect((await Stock.findById(stock._id).lean()).quantity).toBe(12);
+	});
+
+	it("creates a stock typed under its old symbol under the current one", async () => {
+		renamed();
+		await createStockForUser(userId, { stockName: "OLDNAME", quantity: 2, avgPrice: 510, date: d("2025-02-03") });
+		loadBundledSymbolChanges();
+		expect(await Stock.findOne({ userId }).lean()).toMatchObject({
+			stockName: "NEWNAME",
+			aliases: ["OLDNAME"],
+			instrumentKey: "NSE_EQ|INE222B01011",
+		});
+	});
+
+	it("imports a tradebook that uses both names as one new stock", async () => {
+		const { batch } = await commitImport(userId, {
+			files: [
+				{
+					content: csv(
+						"OLDNAME,INE222B01011,2025-03-03,NSE,EQ,EQ,buy,false,4,510,T1,O1,2025-03-03T10:00:00",
+						"NEWNAME,INE222B01011,2026-02-02,NSE,EQ,EQ,sell,false,3,530,T2,O2,2026-02-02T10:00:00",
+					),
+				},
+			],
+		});
+		expect(batch.stocks.created).toBe(1);
+		expect(await Stock.find({ userId }).lean()).toEqual([
+			expect.objectContaining({ stockName: "NEWNAME", aliases: ["OLDNAME"], quantity: 1 }),
+		]);
+	});
+
+	it("keeps a symbol that is listed today, whatever ISIN the file gives", async () => {
+		await commitImport(userId, {
+			files: [{ content: csv("STEADY,INE222B01011,2025-03-03,NSE,EQ,EQ,buy,false,4,510,T1,O1,2025-03-03T10:00:00") }],
+		});
+		expect((await Stock.findOne({ userId }).lean()).stockName).toBe("STEADY");
+	});
+});

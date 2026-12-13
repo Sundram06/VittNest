@@ -3,6 +3,7 @@ import { AppError } from "../../errors/app-error.mjs";
 import { ImportBatch, Stock } from "../../models/index.mjs";
 import { FRACTIONAL_LOT_MESSAGE, fractionalLots, loadLedger, replayFor } from "../ledger.service.mjs";
 import { subscriptionService } from "../subscription.service.mjs";
+import { instrumentMaster } from "../instrument-master.service.mjs";
 import { FileFormatError, hashContent, normalizeSymbol } from "./file-format.mjs";
 import { parsePortfolioFile } from "./parsers/index.mjs";
 import { dedupe, tradeKey } from "./matching.mjs";
@@ -294,14 +295,31 @@ export async function planImport(userId, files, { session = null, importBatchId 
 		for (const name of [...(s.aliases ?? []), s.stockName]) storedByName.set(normalizeSymbol(name), s);
 	}
 
-	// A file can name a renamed stock by its old and new symbol; both are one stock.
-	const groupOf = (name) => {
-		const stock = storedByName.get(name);
-		return stock ? normalizeSymbol(stock.stockName) : name;
+	// A file can name a renamed stock by its old and new symbol (ZOMATO and ETERNAL);
+	// both are one stock. Known names come first, then the symbol the instrument
+	// list has today for the trade's name or ISIN.
+	const groups = new Map();
+	const groupOf = ({ stockName, isin }) => {
+		const memo = `${stockName}|${isin ?? ""}`;
+		if (groups.has(memo)) return groups.get(memo);
+		let group = stockName;
+		const stored = storedByName.get(stockName);
+		if (stored) group = normalizeSymbol(stored.stockName);
+		else {
+			// A symbol listed today is taken as written; the ISIN only resolves one that is not.
+			const listed = instrumentMaster.keyForSymbol(stockName)
+				? stockName
+				: instrumentMaster.currentSymbolFor({ key: isin ? `NSE_EQ|${isin}` : undefined, symbol: stockName });
+			const canonical = listed ? normalizeSymbol(listed) : stockName;
+			const storedCanonical = storedByName.get(canonical);
+			group = storedCanonical ? normalizeSymbol(storedCanonical.stockName) : canonical;
+		}
+		groups.set(memo, group);
+		return group;
 	};
 	const byName = new Map();
 	for (const t of parsed.trades) {
-		const group = groupOf(t.stockName);
+		const group = groupOf(t);
 		if (!byName.has(group)) byName.set(group, []);
 		byName.get(group).push(t);
 	}
@@ -310,17 +328,19 @@ export async function planImport(userId, files, { session = null, importBatchId 
 	for (const [stockName, trades] of byName) {
 		const stock = storedByName.get(stockName);
 		const stored = stock ? { stock, ...(await loadLedger(stock._id, session)) } : null;
-		stocks.push(
-			planStock({
+		const otherNames = [...new Set(trades.map((t) => t.stockName))].filter((n) => n !== stockName);
+		stocks.push({
+			...(!stock && otherNames.length && { aliases: otherNames }),
+			...planStock({
 				stockName: stock?.stockName ?? stockName,
 				trades,
 				stored,
 				importBatchId,
 				matching: parsed.matching,
-				fileActions: parsed.actions.filter((a) => groupOf(a.stockName) === stockName),
+				fileActions: parsed.actions.filter((a) => groupOf(a) === stockName),
 				carriesActions: parsed.carriesActions,
 			}),
-		);
+		});
 	}
 
 	const untouched = userStocks

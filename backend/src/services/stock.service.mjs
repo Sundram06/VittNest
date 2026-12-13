@@ -51,7 +51,14 @@ export const createStockForUser = async (userId, stockInput) => {
 		return { error: tradingCheck.reason, statusCode: 400 };
 	}
 
-	const existingStock = await Stock.findOne({ userId, stockName: stockInput.stockName });
+	// Typing a stock's old symbol (ZOMATO after it became ETERNAL) must find the
+	// renamed stock, not start a second one that never gets a price.
+	const listedName = instrumentMaster.currentSymbolFor({ key: stockInput.instrumentKey, symbol: stockInput.stockName });
+	const names = [...new Set([stockInput.stockName, listedName].filter(Boolean))];
+	const existingStock = await Stock.findOne({
+		userId,
+		$or: [{ stockName: { $in: names } }, { aliases: { $in: names } }],
+	});
 
 	if (existingStock) {
 		const blocked = splitCheckError(existingStock);
@@ -77,8 +84,11 @@ export const createStockForUser = async (userId, stockInput) => {
 		return { history: history.toObject(), stock: existingStock.toObject() };
 	}
 
+	const stockName = listedName ?? stockInput.stockName;
 	const newStock = {
 		...stockInput,
+		stockName,
+		...(stockName !== stockInput.stockName && { aliases: [stockInput.stockName] }),
 		...instrumentMaster.identityFor({ key: stockInput.instrumentKey, symbol: stockInput.stockName }),
 		userId,
 	};

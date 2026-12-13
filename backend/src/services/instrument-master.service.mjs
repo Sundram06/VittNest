@@ -138,6 +138,9 @@ function identityFor({ key, symbol }) {
 
 export const instrumentMaster = {
 	identityFor,
+	// The symbol a stock trades under now, following an ISIN or a rename. Works on
+	// the bundled list too, so imports group old and new names even offline.
+	currentSymbolFor: ({ key, symbol }) => locate({ key, symbol })?.trading_symbol ?? null,
 	soleShareOf: (code) => {
 		const shares = code ? byCompany.get(code) ?? [] : [];
 		return shares.length === 1 ? shares[0] : null;

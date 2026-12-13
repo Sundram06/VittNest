@@ -73,6 +73,7 @@ export async function commitImport(userId, { files, choices = {}, replaceAll = f
 					stock = new Stock({
 						userId,
 						stockName: s.stockName,
+						...(s.aliases && { aliases: s.aliases }),
 						...instrumentMaster.identityFor({ key: s.instrumentKey, symbol: s.stockName }),
 						quantity: 0,
 						avgPrice: 0,
