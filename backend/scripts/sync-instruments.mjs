@@ -31,6 +31,7 @@ async function main() {
 		if (set.instrumentKey) parts.push(`key ${stock.instrumentKey ?? "none"} -> ${set.instrumentKey}`);
 		if (set.exchangeToken) parts.push(`token ${stock.exchangeToken ?? "none"} -> ${set.exchangeToken}`);
 		if (rename) parts.push(`renamed ${stock.stockName} -> ${rename}`);
+		if (set.exchange === "BSE") parts.push("listed only on BSE");
 		if (set.isinChange) parts.push("flagged: likely split, user asked to confirm");
 		if (set.unlisted) {
 			parts.push(`no longer listed${set.unlisted.convertedTo ? `, likely converted into ${set.unlisted.convertedTo}` : ""}`);
