@@ -623,7 +623,7 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 							</Box>
 						))
 					)}
-					{sortedHistory.length > 0 && actions.length === 0 && !stock?.isinChange && !stock?.priceHint && (
+					{sortedHistory.length > 0 && actions.length === 0 && !stock?.isinChange && !stock?.priceHint && !stock?.unlisted && (
 						<>
 							<Divider />
 							<SplitPrompt onRecord={openSplits} />
@@ -813,7 +813,7 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 							})}
 						</TableBody>
 					</Table>
-					{sortedHistory.length > 0 && actions.length === 0 && !stock?.isinChange && !stock?.priceHint && (
+					{sortedHistory.length > 0 && actions.length === 0 && !stock?.isinChange && !stock?.priceHint && !stock?.unlisted && (
 						<SplitPrompt onRecord={openSplits} sx={{ px: 3, borderTop: `1px solid ${theme.palette.divider}` }} />
 					)}
 				</TableContainer>

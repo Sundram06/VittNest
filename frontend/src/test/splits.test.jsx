@@ -286,6 +286,7 @@ describe("a holding no longer listed on NSE", () => {
 		const note = await screen.findByRole("note", { name: "Listing status" });
 		expect(note).toHaveTextContent("SAMPLEPP is no longer listed on NSE");
 		expect(note).toHaveTextContent("converted into fully paid SAMPLEFP shares");
+		expect(screen.queryByRole("button", { name: "Record a split or bonus" })).not.toBeInTheDocument();
 	});
 });
 
