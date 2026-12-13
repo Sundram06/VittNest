@@ -1,5 +1,11 @@
 import { CorporateAction, History, Stock } from "../models/index.mjs";
-import { companyCode, instrumentMaster, isinFromKey, isinSerial } from "./instrument-master.service.mjs";
+import {
+	companyCode,
+	instrumentMaster,
+	isinFromKey,
+	isinSerial,
+	partlyPaidCompanyCode,
+} from "./instrument-master.service.mjs";
 import { subscriptionService } from "./subscription.service.mjs";
 import { portfolioEvents } from "./portfolio-events.mjs";
 import { logError, logInfo } from "../utils/logger.mjs";
@@ -34,7 +40,18 @@ export function planStockSync(
 	}
 
 	const rename = listed.trading_symbol && listed.trading_symbol !== stock.stockName ? listed.trading_symbol : null;
-	return { set, rename };
+	return { set, rename, unset: stock.unlisted ? ["unlisted"] : [] };
+}
+
+/** For a stock no list can find. Null when it is already marked the same way. */
+export function planUnlisted(stock, knownIsin, { now = new Date() } = {}) {
+	const convertedTo = instrumentMaster.soleShareOf(partlyPaidCompanyCode(knownIsin))?.trading_symbol;
+	if (stock.unlisted && (stock.unlisted.convertedTo ?? null) === (convertedTo ?? null)) return null;
+	return {
+		set: { unlisted: { since: stock.unlisted?.since ?? now, ...(convertedTo && { convertedTo }) } },
+		rename: null,
+		unset: [],
+	};
 }
 
 // What the holding was bought in, best evidence first: an answer the user already
@@ -57,8 +74,9 @@ async function splitRecordedSinceFirstBuy(stock) {
 
 // The rename is dropped, not the rest, when the user already has a stock under
 // the new name: the two would collide on the unique {userId, stockName} index.
-async function applyChange(stock, { set, rename }) {
+async function applyChange(stock, { set, rename, unset = [] }) {
 	const update = { $set: { ...set } };
+	if (unset.length) update.$unset = Object.fromEntries(unset.map((field) => [field, ""]));
 	if (rename) {
 		update.$set.stockName = rename;
 		update.$addToSet = { aliases: stock.stockName };
@@ -73,7 +91,9 @@ async function applyChange(stock, { set, rename }) {
 			from: stock.stockName,
 			to: rename,
 		});
-		if (Object.keys(set).length) await Stock.updateOne({ _id: stock._id }, { $set: set });
+		const { $addToSet: _aliases, ...rest } = update;
+		delete rest.$set.stockName;
+		await Stock.updateOne({ _id: stock._id }, rest);
 		return { renamed: false };
 	}
 }
@@ -97,13 +117,15 @@ export async function syncStocks({ apply = true, now = new Date() } = {}) {
 		});
 		if (!listed) {
 			unmatched.push(stock);
+			const change = planUnlisted(stock, await baselineIsin(stock), { now });
+			if (change) changes.push({ stock, listed: null, ...change });
 			continue;
 		}
 		const fromIsin = stock.isinChange ? null : await baselineIsin(stock);
 		const recorded =
 			stock.quantity > 0 && isSplitLikeChange(fromIsin, listed.isin) ? await splitRecordedSinceFirstBuy(stock) : false;
 		const change = planStockSync(stock, listed, { baselineIsin: fromIsin, splitRecordedSinceFirstBuy: recorded, now });
-		if (Object.keys(change.set).length || change.rename) changes.push({ stock, listed, ...change });
+		if (Object.keys(change.set).length || change.rename || change.unset.length) changes.push({ stock, listed, ...change });
 	}
 
 	if (apply && changes.length) {
@@ -119,6 +141,7 @@ export async function syncStocks({ apply = true, now = new Date() } = {}) {
 			stocks: changes.length,
 			flagged: changes.filter((c) => c.set.isinChange).length,
 			renamed: changes.filter((c) => c.renamed).length,
+			unlisted: changes.filter((c) => c.set.unlisted).length,
 		});
 	}
 

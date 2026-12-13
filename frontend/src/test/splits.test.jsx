@@ -262,3 +262,26 @@ describe("a holding the server flagged as a likely split", () => {
 		expect(screen.queryByRole("region", { name: "Stocks that may have split" })).not.toBeInTheDocument();
 	});
 });
+
+describe("a holding no longer listed on NSE", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		fetchStocks.mockResolvedValue([
+			{ ...stock, stockName: "SAMPLEPP", quantity: 10, avgPrice: 500, unlisted: { since: "2026-12-12", convertedTo: "SAMPLEFP" } },
+		]);
+		fetchStockHistoryById.mockResolvedValue([{ ...lot, quantitySold: 0, splitFactor: undefined }]);
+		fetchCorporateActions.mockResolvedValue([]);
+	});
+
+	it("is marked in its row and explained in its history", async () => {
+		renderWithProviders(<DashboardPage />, { preloadedState: signedIn() });
+		await waitForPortfolio();
+		const row = within(screen.getByRole("table")).getByText("SAMPLEPP").closest("tr");
+		expect(within(row).getByText("NOT LISTED")).toBeInTheDocument();
+
+		fireEvent.click(within(row).getByRole("button", { name: "History" }));
+		const note = await screen.findByRole("note", { name: "Listing status" });
+		expect(note).toHaveTextContent("SAMPLEPP is no longer listed on NSE");
+		expect(note).toHaveTextContent("converted into fully paid SAMPLEFP shares");
+	});
+});

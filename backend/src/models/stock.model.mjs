@@ -18,6 +18,13 @@ const stockSchema = new Schema({
 	// nothing needed asking, and when the user answers a flag. A later ISIN of the
 	// same issuer is compared against it.
 	isinConfirmed: { type: String },
+	// Set while Upstox no longer lists the stock (delisted, merged or converted), so
+	// the app can say why it has no price. convertedTo names the company's live
+	// share when these were its partly-paid shares.
+	unlisted: {
+		type: new Schema({ since: Date, convertedTo: String }, { _id: false }),
+		default: undefined,
+	},
 	isinChange: {
 		type: new Schema(
 			{ fromIsin: String, toIsin: String, detectedAt: Date },

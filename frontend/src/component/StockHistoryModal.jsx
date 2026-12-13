@@ -31,6 +31,7 @@ import { corporateActionsQuery } from "../util/api/portfolioQueries.mjs";
 import { describeAction } from "../util/splits.mjs";
 import SplitDialog from "./SplitDialog";
 import { SplitCheckNotice } from "./SplitCheck";
+import { UnlistedNotice } from "./ListingStatus";
 
 const fmtDate = (d) => {
 	if (!d) return "–";
@@ -595,7 +596,8 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 
 				<Divider sx={{ flexShrink: 0 }} />
 
-				<SplitCheckNotice stock={stock} onRecord={openSplits} />
+				<UnlistedNotice stock={stock} />
+			<SplitCheckNotice stock={stock} onRecord={openSplits} />
 			<SplitBanner actions={actions} onManage={openSplits} />
 
 				{hasSameDateLots && (
@@ -688,6 +690,7 @@ export default function StockHistoryModal({ open, onClose, stock, stockName, his
 					</IconButton>
 				</Box>
 
+				<UnlistedNotice stock={stock} sx={{ px: 3 }} />
 				<SplitCheckNotice stock={stock} onRecord={openSplits} sx={{ px: 3 }} />
 				<SplitBanner actions={actions} onManage={openSplits} sx={{ px: 3 }} />
 

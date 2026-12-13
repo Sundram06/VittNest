@@ -7,6 +7,7 @@ import PnlBadge from "./ui/PnlBadge";
 import { computeDormantMetrics, liveStockMetrics } from "../util/portfolioMetrics.mjs";
 import { rupee } from "../util/format.mjs";
 import { SplitCheckChip } from "./SplitCheck";
+import { UnlistedChip } from "./ListingStatus";
 
 function StockNameCell({ name, stock }) {
 	return (
@@ -16,6 +17,7 @@ function StockNameCell({ name, stock }) {
 			>
 				{name}
 				<SplitCheckChip stock={stock} />
+				<UnlistedChip stock={stock} />
 			</Typography>
 			<Typography
 				sx={{
@@ -87,7 +89,7 @@ function StockTableRow({
 
 		return (
 			<TableRow hover sx={{ "& td": { py: 1.2 } }}>
-				<TableCell><StockNameCell name={stock.stockName} /></TableCell>
+				<TableCell><StockNameCell name={stock.stockName} stock={stock} /></TableCell>
 				<TableCell align="right">{totalSoldQty}</TableCell>
 				<TableCell align="right">{rupee(avgBuyPrice)}</TableCell>
 				<TableCell align="right">{rupee(totalSoldCost)}</TableCell>

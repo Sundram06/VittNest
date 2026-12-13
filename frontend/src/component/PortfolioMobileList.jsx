@@ -17,6 +17,7 @@ import { computeDormantMetrics, liveStockMetrics, priceDayChange, priceFor } fro
 import { percent, rupee, signedRupee } from "../util/format.mjs";
 import { useMarketPrices } from "../context/MarketDataContext";
 import { SplitCheckChip } from "./SplitCheck";
+import { UnlistedChip } from "./ListingStatus";
 import { needsSplitCheck } from "../util/splits.mjs";
 
 const pct = percent;
@@ -67,6 +68,7 @@ function ActiveStockRow({ stock, activeStockMetrics, onTap }) {
 				<Typography sx={{ fontSize: "0.98rem", fontWeight: 600, letterSpacing: "-0.01em" }}>
 					{stock.stockName}
 					<SplitCheckChip stock={stock} />
+					<UnlistedChip stock={stock} />
 				</Typography>
 				<Typography sx={{ fontSize: "0.95rem", fontWeight: 600, color: pnlColor }}>
 					{signedRupee(pnl)}
@@ -129,6 +131,7 @@ function DormantStockRow({ stock, historyByStockId, onTap }) {
 			<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 0.25 }}>
 				<Typography sx={{ fontSize: "0.98rem", fontWeight: 600, letterSpacing: "-0.01em" }}>
 					{stock.stockName}
+					<UnlistedChip stock={stock} />
 				</Typography>
 				<Typography sx={{ fontSize: "0.95rem", fontWeight: 600, color: pnlColor }}>
 					{signedRupee(d.totalPnl)}

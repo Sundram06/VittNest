@@ -31,9 +31,11 @@ async function main() {
 		if (set.exchangeToken) parts.push(`token ${stock.exchangeToken ?? "none"} -> ${set.exchangeToken}`);
 		if (rename) parts.push(`renamed ${stock.stockName} -> ${rename}`);
 		if (set.isinChange) parts.push("flagged: likely split, user asked to confirm");
+		if (set.unlisted) {
+			parts.push(`no longer listed${set.unlisted.convertedTo ? `, likely converted into ${set.unlisted.convertedTo}` : ""}`);
+		}
 		console.log(`  ${stock.stockName.padEnd(14)} ${parts.join("; ")}`);
 	}
-	for (const stock of preview.unmatched) console.log(`  ${stock.stockName.padEnd(14)} not in Upstox's list, left unchanged`);
 	console.log(`\n${preview.changes.length} to change, ${preview.unmatched.length} not found.`);
 
 	if (APPLY && preview.changes.length) {

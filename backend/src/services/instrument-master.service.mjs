@@ -59,6 +59,11 @@ export function companyCode(isin) {
 
 export const isinSerial = (isin) => isin.slice(9, 11);
 
+// Partly-paid shares carry an IN9 ISIN with the issuer and type of the fully
+// paid share they convert into once the last call is paid.
+export const partlyPaidCompanyCode = (isin) =>
+	typeof isin === "string" && /^IN9[0-9A-Z]{9}$/.test(isin) ? isin.slice(3, 9) : null;
+
 export const isinFromKey = (key) => (typeof key === "string" && key.startsWith("NSE_EQ|") ? key.slice(7) : null);
 
 /** Upstox's full NSE file holds every segment; only cash equity is wanted. */
@@ -133,6 +138,10 @@ function identityFor({ key, symbol }) {
 
 export const instrumentMaster = {
 	identityFor,
+	soleShareOf: (code) => {
+		const shares = code ? byCompany.get(code) ?? [] : [];
+		return shares.length === 1 ? shares[0] : null;
+	},
 	snapshotIsin: (symbol) => isinFromKey(snapshotBySymbol.get(symbol)),
 	useSnapshot: (list) => {
 		snapshotBySymbol = new Map(list.map((i) => [i.trading_symbol, i.instrument_key]));

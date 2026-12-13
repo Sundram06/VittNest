@@ -131,11 +131,24 @@ describe("daily instrument sync", () => {
 		expect((await syncStocks()).changes).toHaveLength(0);
 	});
 
-	it("leaves a stock Upstox no longer lists", async () => {
-		await holding("DELISTED", "NSE_EQ|INE444D01011");
-		const { unmatched, changes } = await syncStocks();
+	it("marks a stock Upstox no longer lists, once, and clears the mark if it returns", async () => {
+		const now = new Date("2026-12-12T00:00:00.000Z");
+		const stock = await holding("DELISTED", "NSE_EQ|INE444D01011");
+
+		const { unmatched } = await syncStocks({ now });
 		expect(unmatched.map((s) => s.stockName)).toEqual(["DELISTED"]);
-		expect(changes).toHaveLength(0);
+		expect((await Stock.findById(stock._id).lean()).unlisted).toEqual({ since: now });
+		expect((await syncStocks()).changes).toHaveLength(0);
+
+		instrumentMaster.use([...today, listing("DELISTED", "INE444D01011", "1004")], "upstox");
+		await syncStocks();
+		expect((await Stock.findById(stock._id).lean()).unlisted).toBeUndefined();
+	});
+
+	it("points partly-paid shares at the fully paid share they convert into", async () => {
+		const stock = await holding("STEADYPP", "NSE_EQ|IN9333C01019");
+		await syncStocks();
+		expect((await Stock.findById(stock._id).lean()).unlisted).toMatchObject({ convertedTo: "STEADY" });
 	});
 
 	it("stores the current key and token on a stock added while the live list is loaded", async () => {
