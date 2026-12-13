@@ -229,7 +229,7 @@ A stock is matched to its current listing by, in order: `exchangeToken` (NSE's t
 
 A stock with `isinChange` is a likely split: adds and sales answer 409 `SPLIT_CHECK_NEEDED`; the dashboard lists it, its row shows SPLIT? with add and sell disabled and no price or P&L (it would show a false loss), and its history offers "Record split" or "No split" (`POST /stocks/:id/no-split`). Recording any split clears the flag.
 
-`price-check.service.mjs` runs after each sync. Upstox's daily candles are adjusted for splits and bonuses (Adani Power reads about 130 on days it traded near 650), so every unsold buy, in today's units, is compared with its day's candle (`utils/price-check.mjs`): one more than 15% above the day's high whose ratio to the close matches a known split or bonus multiplier sets `priceHint {ratioFrom, ratioTo, lotDate, paid, adjusted, fitsFrom}`. This is the only signal for bonuses and for splits older than the bundled list. A hint never blocks: the history explains it and opens the split dialog at that ratio, or `POST /stocks/:id/price-hint/dismiss` records it in `priceHintDismissed` so it does not return. Recording a split clears it. A split and a bonus may share an ex-date (Bajaj Finance, June 2025); only the identical action twice is refused.
+`price-check.service.mjs` runs after each sync. Upstox's daily candles are adjusted for splits and bonuses (Adani Power reads about 130 on days it traded near 650), so every unsold buy, in today's units, is compared with its day's candle (`utils/price-check.mjs`): one more than 15% above the day's high whose ratio to the close matches a known split or bonus multiplier sets `priceHint {ratioFrom, ratioTo, lotDate, paid, adjusted, fitsFrom}`. This is the only signal for bonuses and for splits older than the bundled list. A hint never blocks, but like a flagged holding it is left unpriced (no value or P&L, out of the totals) until answered: the history explains it and opens the split dialog at that ratio, or `POST /stocks/:id/price-hint/dismiss` records it in `priceHintDismissed` so it does not return. Recording a split clears it. A split and a bonus may share an ex-date (Bajaj Finance, June 2025); only the identical action twice is refused.
 
 Upstox's `/v2/instruments/search` is a fuzzy text search (autocomplete only; it can't look up a token). Zerodha's public `api.kite.trade/instruments` has the same tokens but no ISIN, so it can't build Upstox keys.
 
@@ -252,7 +252,6 @@ Upstox's `/v2/instruments/search` is a fuzzy text search (autocomplete only; it 
 - Trades imported this way carry `externalTradeId`, so re-imports match exactly and the fuzzy rule runs only once per trade.
 
 **Splits, bonuses and the live instrument list: built.** See FIFO Ledger, Splits and Instruments above. Still open:
-- A hinted (not flagged) holding is still priced, so until it is recorded or dismissed it can show a false loss in the totals.
 - Price checks cover the last 5 years of candles; older buys are not checked.
 - Demergers: the listed entity keeps the token (TATAMOTORS became TMPV), but shares of the new company (TMCV) must be added by hand.
 - Moving partly-paid shares into the fully paid stock is manual.

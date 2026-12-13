@@ -130,7 +130,8 @@ export function PriceHintNotice({ stock, onRecord, sx }) {
 				split-adjusted price that day ({rupee(hint.adjusted)}).
 				{hint.fitsFrom
 					? ` Your buys from ${fmtShortDate(hint.fitsFrom)} fit, so it happened between those dates.`
-					: " It happened after that date."}
+					: " It happened after that date."}{" "}
+				Its price and P&amp;L are hidden until you record it or dismiss this.
 			</Typography>
 			{dismiss.isError && (
 				<Alert severity="error" sx={{ mt: 1, py: 0 }}>
@@ -183,7 +184,7 @@ export function SplitCheckSummary({ stocks, onReview }) {
 			<Typography sx={{ fontSize: "0.72rem", color: "text.secondary", mb: 0.75 }}>
 				{paused
 					? "Adding and selling are paused for those marked paused until you confirm."
-					: "Their buy prices are from before a split or bonus the app does not know about."}
+					: "Their buy prices are from before a split or bonus the app does not know about. Their P&L is hidden until you check."}
 			</Typography>
 			<Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
 				{flagged.map((s) => (

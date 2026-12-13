@@ -314,6 +314,7 @@ describe("a holding whose buy price suggests a split or bonus", () => {
 		const row = within(screen.getByRole("table")).getByText("SAMPLESPLIT").closest("tr");
 		expect(within(row).getByText("SPLIT?")).toBeInTheDocument();
 		expect(within(row).getByRole("button", { name: "Sell" })).toBeEnabled();
+		expect(within(row).queryByText(/%/)).not.toBeInTheDocument();
 	});
 
 	it("explains the evidence and opens the dialog at the suggested ratio", async () => {

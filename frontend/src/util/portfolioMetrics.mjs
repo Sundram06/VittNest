@@ -63,9 +63,11 @@ export function computeActiveStockMetrics(stocks = [], historyByStockId = {}) {
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
-// Until a likely split is confirmed the holding is still at pre-split quantity,
-// so pricing it would show a false loss. It is treated as unpriced instead.
-export const priceFor = (stock, ltpMap = {}) => (stock?.isinChange ? undefined : ltpMap[stock?.stockName]);
+// A holding flagged as a likely split, or hinted by the price check, may still be
+// at pre-split quantity, so pricing it could show a false loss. It stays unpriced
+// until the user records the action or says there was none.
+export const priceFor = (stock, ltpMap = {}) =>
+	stock?.isinChange || stock?.priceHint ? undefined : ltpMap[stock?.stockName];
 
 // Nulls until a live price arrives, so callers show a placeholder, not a stale or zero figure.
 // Every screen's per-stock P&L comes from here so mobile and desktop round the same.
