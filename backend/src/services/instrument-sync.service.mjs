@@ -154,3 +154,12 @@ export async function syncStocks({ apply = true, now = new Date() } = {}) {
 
 	return { skipped: false, changes, unmatched };
 }
+
+/** Holdings with something saved that only their user can settle: a likely split, a price hint, or a stock no longer listed. */
+export const listAwaitingAnswer = () =>
+	Stock.find({
+		quantity: { $gt: 0 },
+		$or: [{ isinChange: { $exists: true } }, { priceHint: { $exists: true } }, { unlisted: { $exists: true } }],
+	})
+		.sort({ stockName: 1, userId: 1 })
+		.lean();
