@@ -15,6 +15,9 @@ const historySchema = new Schema({
 	quantitySold: Number,
 	sellingPrice: Number,
 	pnl: Number,
+	// Set when a split or bonus applies to this lot. quantitySold and sellingPrice
+	// are then in post-action units: quantity × splitFactor shares at avgPrice / splitFactor.
+	splitFactor: Number,
 	// For import dedupe and undo; manual rows omit them.
 	source: { type: String, default: "MANUAL" },
 	externalTradeId: String,
@@ -23,6 +26,15 @@ const historySchema = new Schema({
 	isEstimatedDate: { type: Boolean, default: false },
 	isin: String,
 	exchange: String,
+	// Set when the buy was moved here from a stock it converted into this one
+	// (partly paid to fully paid, a merger): what it was before the move.
+	convertedFrom: {
+		type: new Schema(
+			{ stockName: String, quantity: Number, avgPrice: Number, extraPerShare: Number, date: Date },
+			{ _id: false },
+		),
+		default: undefined,
+	},
 });
 
 historySchema.index({ stockId: 1, date: 1, _id: 1 });

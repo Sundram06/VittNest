@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import mongoose from "mongoose";
-import { History, SellEvent, Stock } from "../src/models/index.mjs";
+import { CorporateAction, History, SellEvent, Stock } from "../src/models/index.mjs";
 import { loadLedger, persistReplay, replayFor, withTransaction } from "../src/services/ledger.service.mjs";
 
 const APPLY = process.argv.includes("--apply");
@@ -33,6 +33,7 @@ async function main() {
 					stocks: await Stock.find({ _id: { $in: allIds } }).lean(),
 					histories: await History.find({ stockId: { $in: allIds } }).lean(),
 					sellEvents: await SellEvent.find({ stockId: { $in: allIds } }).lean(),
+					corporateActions: await CorporateAction.find({ stockId: { $in: allIds } }).lean(),
 				},
 				null,
 				2,
@@ -54,13 +55,22 @@ async function main() {
 		const outcome = await withTransaction(async (session) => {
 			await History.updateMany({ stockId: { $in: others } }, { $set: { stockId: survivorId } }, { session });
 			await SellEvent.updateMany({ stockId: { $in: others } }, { $set: { stockId: survivorId } }, { session });
+			await CorporateAction.updateMany({ stockId: { $in: others } }, { $set: { stockId: survivorId } }, { session });
+			const seen = new Set();
+			const repeated = [];
+			for (const a of await CorporateAction.find({ stockId: survivorId }).sort({ _id: 1 }).session(session)) {
+				const key = `${a.exDate.toISOString().slice(0, 10)}|${a.ratioFrom}|${a.ratioTo}`;
+				if (seen.has(key)) repeated.push(a._id);
+				else seen.add(key);
+			}
+			if (repeated.length) await CorporateAction.deleteMany({ _id: { $in: repeated } }, { session });
 			await Stock.deleteMany({ _id: { $in: others } }, { session });
 
 			const survivor = await Stock.findById(survivorId).session(session);
-			const { lots, events } = await loadLedger(survivor._id, session);
-			const result = replayFor({ lots, events });
+			const ledger = await loadLedger(survivor._id, session);
+			const result = replayFor(ledger);
 			if (result.shortfall) throw new Error(`merged ledger does not replay: ${JSON.stringify(result.shortfall)}`);
-			await persistReplay({ stock: survivor, lots, events, result, session });
+			await persistReplay({ stock: survivor, lots: ledger.lots, events: ledger.events, result, session });
 			return `now ${survivor.quantity} shares @ ${survivor.avgPrice}`;
 		}).catch((err) => `SKIPPED, nothing changed (${err.message})`);
 		console.log(`    ${outcome}`);

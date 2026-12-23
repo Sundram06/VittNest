@@ -12,8 +12,8 @@ async function loadPortfolio(userId) {
 	const stocks = await Stock.find({ userId }).sort({ stockName: 1 });
 	const out = [];
 	for (const stock of stocks) {
-		const { lots, events } = await loadLedger(stock._id);
-		out.push({ stock, lots, events, result: replayFor({ lots, events }) });
+		const ledger = await loadLedger(stock._id);
+		out.push({ stock, ...ledger, result: replayFor(ledger) });
 	}
 	return out;
 }
@@ -34,13 +34,13 @@ export async function buildBackup(userId) {
 		schemaVersion: SCHEMA_VERSION,
 		exportedAt: new Date().toISOString(),
 		exportId: randomUUID(),
-		stocks: portfolio.map(({ stock, lots, events, result }, i) => {
+		stocks: portfolio.map(({ stock, lots, events, actions, result }, i) => {
 			const lotRef = new Map(lots.map((lot, j) => [String(lot._id), `L${j + 1}`]));
 			const sellState = new Map(result.sells.map((s) => [s.id, s]));
 			return {
 				ref: `S${i + 1}`,
 				stockName: stock.stockName,
-				instrumentKey: stock.instrumentKey || subscriptionService.keyForSymbol(stock.stockName),
+				instrumentKey: subscriptionService.resolveKey(stock.stockName, stock.instrumentKey, stock.exchangeToken, stock.exchange),
 				lots: lots.map((lot) => ({
 					ref: lotRef.get(String(lot._id)),
 					date: new Date(lot.date).toISOString(),
@@ -63,6 +63,12 @@ export async function buildBackup(userId) {
 						})),
 					};
 				}),
+				actions: actions.map((a) => ({
+					type: a.type,
+					exDate: new Date(a.exDate).toISOString(),
+					ratioFrom: a.ratioFrom,
+					ratioTo: a.ratioTo,
+				})),
 				summary: summarise(result),
 			};
 		}),
@@ -83,7 +89,7 @@ export async function buildHoldingsCsv(userId) {
 	];
 	const rows = portfolio.map(({ stock, result }) => {
 		const { quantity, avgPrice, realisedPnl } = summarise(result);
-		const key = stock.instrumentKey || subscriptionService.keyForSymbol(stock.stockName);
+		const key = subscriptionService.resolveKey(stock.stockName, stock.instrumentKey, stock.exchangeToken, stock.exchange);
 		const ltp = key ? marketCache.getLTP(key)?.ltp : null;
 		const invested = round2(result.remainingCost);
 		const value = ltp != null && quantity > 0 ? round2(ltp * quantity) : null;

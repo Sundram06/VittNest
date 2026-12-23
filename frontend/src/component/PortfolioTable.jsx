@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, Suspense } from "react";
 import { Typography } from "@mui/material";
 import PortfolioViewSwitch from "./PortfolioViewSwitch";
+import { SplitCheckSummary } from "./SplitCheck";
 import EmptyPortfolio from "./EmptyPortfolio";
 import AddStock from "./AddStock";
 import StockHistoryModal from "./StockHistoryModal";
@@ -90,13 +91,9 @@ export default function PortfolioTable({
 		[stocks, historyByStockId, setAddOpen],
 	);
 
-	const handleViewHistory = useCallback(
-		(stock) => {
-			const filteredHistory = historyByStockId[stock._id] || [];
-			setSelectedStock({ ...stock, history: filteredHistory });
-		},
-		[historyByStockId],
-	);
+	const handleViewHistory = useCallback((stock) => setSelectedStock(stock), []);
+	// Read live so a split recorded from the open history view shows at once.
+	const historyStock = selectedStock ? (stocks.find((s) => s._id === selectedStock._id) ?? selectedStock) : null;
 
 	const handleDeleteStock = useCallback((stock) => {
 		setStockToDelete(stock);
@@ -159,24 +156,27 @@ export default function PortfolioTable({
 			{stocks.length === 0 ? (
 				<EmptyPortfolio onAddStock={() => setAddOpen(true)} />
 			) : (
-				<PortfolioViewSwitch
-					stocks={filteredStocks}
-					activeTab={activeTab}
-					historyByStockId={historyByStockId}
-					activeStockMetrics={activeStockMetrics}
-					onAdd={handleAddStock}
-					onSell={handleSellStock}
-					onViewHistory={handleViewHistory}
-					onChart={handleViewChart}
-					onDelete={handleDeleteStock}
-				/>
+				<>
+					<SplitCheckSummary stocks={stocks} onReview={handleViewHistory} />
+					<PortfolioViewSwitch
+						stocks={filteredStocks}
+						activeTab={activeTab}
+						historyByStockId={historyByStockId}
+						activeStockMetrics={activeStockMetrics}
+						onAdd={handleAddStock}
+						onSell={handleSellStock}
+						onViewHistory={handleViewHistory}
+						onChart={handleViewChart}
+						onDelete={handleDeleteStock}
+					/>
+				</>
 			)}
 			<StockHistoryModal
 				open={!!selectedStock}
 				onClose={handleCloseHistoryModal}
-				stock={selectedStock ?? null}
-				stockName={selectedStock?.stockName ?? ""}
-				history={selectedStock?.history ?? []}
+				stock={historyStock}
+				stockName={historyStock?.stockName ?? ""}
+				history={historyStock ? (historyByStockId[historyStock._id] ?? []) : []}
 			/>
 			<Suspense fallback={null}>
 				<StockChartModal

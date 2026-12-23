@@ -338,7 +338,7 @@ function RecentImports() {
 		mutationFn: undoImport,
 		onSuccess: () => {
 			setMessage({ severity: "success", text: "Import undone. Your portfolio is back to how it was." });
-			["stocks", "history", "imports"].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
+			["stocks", "history", "corporateActions", "imports"].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
 		},
 		onError: (err) => setMessage({ severity: "error", text: err.message }),
 	});
@@ -426,7 +426,7 @@ export default function ImportPage() {
 	const commit = useMutation({
 		mutationFn: commitImport,
 		onSuccess: (result) => {
-			["stocks", "history", "imports"].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
+			["stocks", "history", "corporateActions", "imports"].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
 			navigate("/dashboard", { state: { importResult: result } });
 		},
 	});
@@ -449,7 +449,7 @@ export default function ImportPage() {
 
 	const saveBuy = async (data) => {
 		await createStock(data);
-		["stocks", "history"].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
+		["stocks", "history", "corporateActions"].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
 		preview.mutate({ files });
 	};
 

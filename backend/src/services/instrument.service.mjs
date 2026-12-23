@@ -1,5 +1,5 @@
 import fetch from "node-fetch";
-import instruments from "../../assets/instruments.json" with { type: "json" };
+import { instrumentMaster } from "./instrument-master.service.mjs";
 import { getAnalyticsToken } from "../providers/analytics-token.provider.mjs";
 import { logError, logInfo } from "../utils/logger.mjs";
 import { TtlCache } from "../utils/ttl-cache.mjs";
@@ -18,7 +18,7 @@ export const searchInstruments = async (query) => {
 
 	try {
 		const token = getAnalyticsToken();
-		const url = `${SEARCH_URL}?query=${encodeURIComponent(key)}&exchanges=NSE&segments=EQ`;
+		const url = `${SEARCH_URL}?query=${encodeURIComponent(key)}&exchanges=NSE,BSE&segments=EQ`;
 
 		const res = await fetch(url, {
 			headers: {
@@ -38,12 +38,16 @@ export const searchInstruments = async (query) => {
 			return localSearch(key);
 		}
 
-		const data = json.data.map((i) => ({
-			name: i.name,
-			trading_symbol: i.trading_symbol,
-			instrument_key: i.instrument_key,
-			exchange: i.exchange,
-		}));
+		// BSE results only for shares NSE does not list; a dual-listed share is offered once, on NSE.
+		const onNse = new Set(json.data.filter((i) => i.segment === "NSE_EQ").map((i) => i.isin));
+		const data = json.data
+			.filter((i) => i.segment !== "BSE_EQ" || (!onNse.has(i.isin) && !instrumentMaster.byKey(`NSE_EQ|${i.isin}`)))
+			.map((i) => ({
+				name: i.name,
+				trading_symbol: i.trading_symbol,
+				instrument_key: i.instrument_key,
+				exchange: i.exchange,
+			}));
 
 		logInfo("Instrument search API success", { query: key, count: data.length });
 		searchCache.set(key, data);
@@ -56,7 +60,7 @@ export const searchInstruments = async (query) => {
 
 const localSearch = (q) => {
 	const results = [];
-	for (const i of instruments) {
+	for (const i of instrumentMaster.all()) {
 		if (results.length >= 25) break;
 		const nameMatch = i.name && i.name.toLowerCase().includes(q);
 		const symbolMatch = i.trading_symbol && i.trading_symbol.toLowerCase().includes(q);

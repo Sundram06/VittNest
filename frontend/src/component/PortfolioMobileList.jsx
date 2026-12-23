@@ -13,9 +13,13 @@ import AddIcon from "@mui/icons-material/Add";
 import RemoveIcon from "@mui/icons-material/Remove";
 import BarChartIcon from "@mui/icons-material/BarChart";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
-import { computeDormantMetrics, liveStockMetrics, priceDayChange } from "../util/portfolioMetrics.mjs";
+import { computeDormantMetrics, liveStockMetrics, priceDayChange, priceFor } from "../util/portfolioMetrics.mjs";
 import { percent, rupee, signedRupee } from "../util/format.mjs";
 import { useMarketPrices } from "../context/MarketDataContext";
+import { SplitCheckChip } from "./SplitCheck";
+import { UnlistedChip } from "./ListingStatus";
+import { exchangeLine } from "../util/stockLabels.mjs";
+import { needsSplitCheck } from "../util/splits.mjs";
 
 const pct = percent;
 
@@ -28,7 +32,7 @@ function ActiveStockRow({ stock, activeStockMetrics, onTap }) {
 	const metrics = activeStockMetrics[stock._id];
 	const totalInvested = metrics?.totalInvested ?? 0;
 	const avgPrice = metrics?.avgPrice ?? stock.avgPrice;
-	const live = ltpMap[stock.stockName];
+	const live = priceFor(stock, ltpMap);
 	const ltp = live?.ltp ?? null;
 
 	const { pnl, pnlPct, dayChangePct } = liveStockMetrics({
@@ -64,6 +68,8 @@ function ActiveStockRow({ stock, activeStockMetrics, onTap }) {
 			<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 0.25 }}>
 				<Typography sx={{ fontSize: "0.98rem", fontWeight: 600, letterSpacing: "-0.01em" }}>
 					{stock.stockName}
+					<SplitCheckChip stock={stock} />
+					<UnlistedChip stock={stock} />
 				</Typography>
 				<Typography sx={{ fontSize: "0.95rem", fontWeight: 600, color: pnlColor }}>
 					{signedRupee(pnl)}
@@ -126,6 +132,7 @@ function DormantStockRow({ stock, historyByStockId, onTap }) {
 			<Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 0.25 }}>
 				<Typography sx={{ fontSize: "0.98rem", fontWeight: 600, letterSpacing: "-0.01em" }}>
 					{stock.stockName}
+					<UnlistedChip stock={stock} />
 				</Typography>
 				<Typography sx={{ fontSize: "0.95rem", fontWeight: 600, color: pnlColor }}>
 					{signedRupee(d.totalPnl)}
@@ -160,6 +167,7 @@ function ActionSheet({
 
 	const { ltpMap } = useMarketPrices();
 	const isActive = activeTab === 0;
+	const paused = needsSplitCheck(stock);
 	const live = stock ? ltpMap[stock?.stockName] : null;
 	const ltp = live?.ltp ?? null;
 	const { change: dayChange, pct: dayChangePct } = priceDayChange(live);
@@ -201,7 +209,7 @@ function ActionSheet({
 				</Typography>
 				{isActive && ltp !== null && (
 					<Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 0.25 }}>
-						<Typography variant="body2" color="text.secondary">NSE</Typography>
+						<Typography variant="body2" color="text.secondary">{exchangeLine(stock)}</Typography>
 						<Typography variant="body2" fontWeight={600} sx={{ color: dayColor }}>
 							{rupee(ltp)}
 						</Typography>
@@ -213,11 +221,18 @@ function ActionSheet({
 					</Box>
 				)}
 				{isActive && ltp === null && (
-					<Typography variant="body2" color="text.secondary">NSE · price unavailable</Typography>
+					<Typography variant="body2" color="text.secondary">{exchangeLine(stock)} · price unavailable</Typography>
 				)}
 			</Box>
 
 			<Divider sx={{ mb: 2 }} />
+
+			{paused && (
+				<Typography sx={{ fontSize: "0.75rem", color: "text.secondary", mb: 1.25 }}>
+					Adding and selling are paused: its ISIN changed, which usually means a split. Open History to
+					confirm.
+				</Typography>
+			)}
 
 			<Box sx={{ display: "flex", gap: 1.5, mb: 1.5 }}>
 				<Button
@@ -227,6 +242,7 @@ function ActionSheet({
 					size="large"
 					startIcon={<AddIcon />}
 					onClick={handleAdd}
+					disabled={paused}
 					sx={{ borderRadius: 2, py: 1.25, fontWeight: 700 }}
 				>
 					Add
@@ -239,6 +255,7 @@ function ActionSheet({
 						size="large"
 						startIcon={<RemoveIcon />}
 						onClick={handleSell}
+						disabled={paused}
 						sx={{ borderRadius: 2, py: 1.25, fontWeight: 700 }}
 					>
 						Sell

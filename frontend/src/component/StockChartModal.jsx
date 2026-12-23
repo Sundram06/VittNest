@@ -29,6 +29,7 @@ import AddIcon from "@mui/icons-material/Add";
 import RemoveIcon from "@mui/icons-material/Remove";
 import { useMarketPrices } from "../context/MarketDataContext";
 import { rupee as sharedRupee } from "../util/format.mjs";
+import { exchangeLine } from "../util/stockLabels.mjs";
 
 const RANGES = [
 	{ label: "1W", days: 7 },
@@ -679,7 +680,7 @@ export default function StockChartModal({
 							<Box>
 								<Box sx={{ display: "flex", alignItems: "baseline", gap: 1 }}>
 									<Typography sx={{ fontSize: "1rem", fontWeight: 700 }}>{stockName}</Typography>
-									<Typography sx={{ fontSize: "0.65rem", color: "text.secondary", letterSpacing: "0.05em" }}>NSE</Typography>
+									<Typography sx={{ fontSize: "0.65rem", color: "text.secondary", letterSpacing: "0.05em" }}>{exchangeLine(stock)}</Typography>
 								</Box>
 								<Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 0.25 }}>
 									<Typography sx={{ fontSize: "1.3rem", fontWeight: 800, fontVariantNumeric: "tabular-nums", color: theme.palette.primary.main }}>
@@ -787,7 +788,7 @@ export default function StockChartModal({
 										{stockName}
 									</Typography>
 									<Typography sx={{ fontSize: "0.68rem", color: "text.secondary", letterSpacing: "0.06em" }}>
-										NSE
+										{exchangeLine(stock)}
 									</Typography>
 								</Box>
 								<Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>

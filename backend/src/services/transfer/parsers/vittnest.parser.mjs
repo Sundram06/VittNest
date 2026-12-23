@@ -31,6 +31,15 @@ const tradeRow = z.object({
 	externalTradeId: z.string().optional(),
 });
 
+const actionRow = z
+	.object({
+		type: z.enum(["SPLIT", "BONUS"]),
+		exDate: dateField,
+		ratioFrom: z.number().int().min(1),
+		ratioTo: z.number().int().min(1),
+	})
+	.refine((a) => a.ratioTo > a.ratioFrom, { message: "a split or bonus must increase the number of shares" });
+
 const backupSchema = z.object({
 	app: z.literal(APP_ID),
 	schemaVersion: z.literal(SCHEMA_VERSION),
@@ -42,6 +51,7 @@ const backupSchema = z.object({
 			isin: z.string().trim().min(1).optional().nullable(),
 			lots: z.array(tradeRow).default([]),
 			sells: z.array(tradeRow).default([]),
+			actions: z.array(actionRow).default([]),
 		}),
 	),
 });
@@ -75,6 +85,7 @@ export function parse(content) {
 	}
 
 	const trades = [];
+	const actions = [];
 	for (const stock of parsed.data.stocks) {
 		const base = {
 			stockName: normalizeSymbol(stock.stockName),
@@ -84,6 +95,14 @@ export function parse(content) {
 		};
 		for (const lot of stock.lots) trades.push({ ...base, side: "BUY", ...lot });
 		for (const sell of stock.sells) trades.push({ ...base, side: "SELL", ...sell });
+		for (const action of stock.actions) actions.push({ stockName: base.stockName, ...action });
 	}
-	return { source: "VITTNEST", exportedAt: parsed.data.exportedAt ?? null, trades, matching: "exact" };
+	return {
+		source: "VITTNEST",
+		exportedAt: parsed.data.exportedAt ?? null,
+		trades,
+		actions,
+		carriesActions: true,
+		matching: "exact",
+	};
 }

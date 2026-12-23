@@ -138,3 +138,32 @@ describe("formatting", () => {
 		expect(percent(-3)).toBe("-3.00%");
 	});
 });
+
+describe("a holding waiting for split confirmation", () => {
+	it("counts toward invested but not toward value, P&L or best and worst", () => {
+		const stocks = [
+			{ _id: "a", stockName: "FLAGGED", quantity: 10, avgPrice: 500, isinChange: { fromIsin: "x", toIsin: "y" } },
+			{ _id: "b", stockName: "PLAIN", quantity: 2, avgPrice: 100 },
+		];
+		const activeStockMetrics = { a: { avgPrice: 500, totalInvested: 5000 }, b: { avgPrice: 100, totalInvested: 200 } };
+		const ltpMap = { FLAGGED: { ltp: 100, cp: 100 }, PLAIN: { ltp: 110, cp: 100 } };
+
+		const totals = portfolioTotals({ stocks, activeStockMetrics, ltpMap });
+		expect(totals.totalInvested).toBe(5200);
+		expect(totals.currentValue).toBe(220);
+		expect(totals.unrealizedPnl).toBe(20);
+		expect(totals.worst.name).toBe("PLAIN");
+	});
+});
+
+it("leaves a holding with a price hint out of value and P&L too", () => {
+	const stocks = [
+		{ _id: "a", stockName: "HINTED", quantity: 10, avgPrice: 500, priceHint: { ratioFrom: 1, ratioTo: 5 } },
+		{ _id: "b", stockName: "PLAIN", quantity: 2, avgPrice: 100 },
+	];
+	const activeStockMetrics = { a: { avgPrice: 500, totalInvested: 5000 }, b: { avgPrice: 100, totalInvested: 200 } };
+	const ltpMap = { HINTED: { ltp: 100, cp: 100 }, PLAIN: { ltp: 110, cp: 100 } };
+	const totals = portfolioTotals({ stocks, activeStockMetrics, ltpMap });
+	expect(totals.unrealizedPnl).toBe(20);
+	expect(totals.worst.name).toBe("PLAIN");
+});

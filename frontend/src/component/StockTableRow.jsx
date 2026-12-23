@@ -6,14 +6,19 @@ import StockActions from "./StockActions";
 import PnlBadge from "./ui/PnlBadge";
 import { computeDormantMetrics, liveStockMetrics } from "../util/portfolioMetrics.mjs";
 import { rupee } from "../util/format.mjs";
+import { SplitCheckChip } from "./SplitCheck";
+import { UnlistedChip } from "./ListingStatus";
+import { exchangeLine } from "../util/stockLabels.mjs";
 
-function StockNameCell({ name }) {
+function StockNameCell({ name, stock }) {
 	return (
 		<Box>
 			<Typography
 				sx={{ fontWeight: 600, fontSize: "0.875rem", lineHeight: 1.3 }}
 			>
 				{name}
+				<SplitCheckChip stock={stock} />
+				<UnlistedChip stock={stock} />
 			</Typography>
 			<Typography
 				sx={{
@@ -25,7 +30,7 @@ function StockNameCell({ name }) {
 					mt: 0.2,
 				}}
 			>
-				NSE
+				{exchangeLine(stock)}
 			</Typography>
 		</Box>
 	);
@@ -67,7 +72,7 @@ function StockTableRow({
 			quantity: stock.quantity,
 			avgPrice: metrics?.avgPrice ?? stock.avgPrice,
 			totalInvested: metrics?.totalInvested ?? 0,
-			live: liveData,
+			live: stock.isinChange || stock.priceHint ? undefined : liveData,
 		});
 	}, [activeTab, stock, activeStockMetrics, liveData]);
 
@@ -85,7 +90,7 @@ function StockTableRow({
 
 		return (
 			<TableRow hover sx={{ "& td": { py: 1.2 } }}>
-				<TableCell><StockNameCell name={stock.stockName} /></TableCell>
+				<TableCell><StockNameCell name={stock.stockName} stock={stock} /></TableCell>
 				<TableCell align="right">{totalSoldQty}</TableCell>
 				<TableCell align="right">{rupee(avgBuyPrice)}</TableCell>
 				<TableCell align="right">{rupee(totalSoldCost)}</TableCell>
@@ -111,7 +116,7 @@ function StockTableRow({
 
 	return (
 		<TableRow hover sx={{ "& td": { py: 1.2 } }}>
-			<TableCell><StockNameCell name={stock.stockName} /></TableCell>
+			<TableCell><StockNameCell name={stock.stockName} stock={stock} /></TableCell>
 			<TableCell align="right">{stock.quantity}</TableCell>
 			<TableCell align="right">{rupee(avgPrice)}</TableCell>
 			<TableCell align="right">{rupee(totalInvested)}</TableCell>
@@ -131,6 +136,7 @@ function StockTableRow({
 					onChart={handleChart}
 					onDelete={handleDelete}
 					canSell={stock.quantity > 0}
+					paused={Boolean(stock.isinChange)}
 				/>
 			</TableCell>
 		</TableRow>

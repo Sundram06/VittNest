@@ -7,6 +7,7 @@ import { configureGooglePassport } from "./providers/google-oauth.provider.mjs";
 import authRoutes from "./routes/auth.routes.mjs";
 import stockRoutes from "./routes/stock.routes.mjs";
 import historyRoutes from "./routes/history.routes.mjs";
+import corporateActionRoutes from "./routes/corporate-action.routes.mjs";
 import marketRoutes from "./routes/market.routes.mjs";
 import transferRoutes from "./routes/transfer.routes.mjs";
 import systemRoutes from "./routes/system.routes.mjs";
@@ -45,6 +46,7 @@ export const createApp = () => {
 	app.use(authRoutes);
 	app.use(stockRoutes);
 	app.use(historyRoutes);
+	app.use(corporateActionRoutes);
 	app.use(marketRoutes);
 	app.use(transferRoutes);
 	app.use(contactRoutes);

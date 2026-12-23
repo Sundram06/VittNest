@@ -1,8 +1,9 @@
 import mongoose from "mongoose";
 import { AppError } from "../../errors/app-error.mjs";
 import { ImportBatch, Stock } from "../../models/index.mjs";
-import { loadLedger, replayFor } from "../ledger.service.mjs";
+import { FRACTIONAL_LOT_MESSAGE, fractionalLots, loadLedger, replayFor } from "../ledger.service.mjs";
 import { subscriptionService } from "../subscription.service.mjs";
+import { instrumentMaster } from "../instrument-master.service.mjs";
 import { FileFormatError, hashContent, normalizeSymbol } from "./file-format.mjs";
 import { parsePortfolioFile } from "./parsers/index.mjs";
 import { dedupe, tradeKey } from "./matching.mjs";
@@ -32,6 +33,17 @@ const toEvent = (t, importBatchId) => ({
 	...(importBatchId && { importBatchId }),
 });
 
+const toAction = (a) => ({
+	_id: new ObjectId(),
+	type: a.type,
+	exDate: a.exDate,
+	ratioFrom: a.ratioFrom,
+	ratioTo: a.ratioTo,
+	pendingInsert: true,
+});
+
+const dayOf = (date) => new Date(date).toISOString().slice(0, 10);
+
 // Ledger order is date, then _id. New ObjectIds sort after stored ones, as they will once inserted.
 const sortLots = (lots) =>
 	[...lots].sort((a, b) => new Date(a.date) - new Date(b.date) || String(a._id).localeCompare(String(b._id)));
@@ -55,9 +67,12 @@ const shortfallReason = ({ date, requested, filled }) => {
 	return `${lead} Shares from an IPO allotment, bonus, split or transfer are not in a broker tradebook: add that report too, or add the buy by hand.`;
 };
 
-const simulate = (lots, events) => {
-	const result = replayFor({ lots, events });
-	if (!result.shortfall) return { ok: true, after: summarise(lots, events, result), lots, events, result };
+const simulate = (lots, events, actions = []) => {
+	const result = replayFor({ lots, events, actions });
+	if (!result.shortfall && fractionalLots(lots, result).length) {
+		return { ok: false, reason: FRACTIONAL_LOT_MESSAGE, lots, events, actions };
+	}
+	if (!result.shortfall) return { ok: true, after: summarise(lots, events, result), lots, events, actions, result };
 	const { date, requested, filled } = result.shortfall;
 	return {
 		ok: false,
@@ -65,6 +80,7 @@ const simulate = (lots, events) => {
 		missing: { before: new Date(date).toISOString().slice(0, 10), quantity: requested - filled },
 		lots,
 		events,
+		actions,
 	};
 };
 
@@ -90,16 +106,30 @@ const describeMatch = ({ stored, fills, price }, priceField) => ({
 	to: { date: fills.reduce((a, b) => (a.date <= b.date ? a : b)).date, price },
 });
 
-export function planStock({ stockName, trades, stored, importBatchId, matching = "exact" }) {
+export function planStock({
+	stockName,
+	trades,
+	stored,
+	importBatchId,
+	matching = "exact",
+	fileActions = [],
+	carriesActions = false,
+}) {
 	const fileBuys = trades.filter((t) => t.side === "BUY");
 	const fileSells = trades.filter((t) => t.side === "SELL");
 	const withKey = trades.find((t) => t.instrumentKey);
 	const instrumentKey =
-		stored?.stock.instrumentKey || withKey?.instrumentKey || subscriptionService.keyForSymbol(stockName) || undefined;
+		subscriptionService.resolveKey(
+			stockName,
+			stored?.stock.instrumentKey || withKey?.instrumentKey,
+			stored?.stock.exchangeToken,
+			stored?.stock.exchange,
+		) || undefined;
 
 	const replace = simulate(
 		sortLots(fileBuys.map((t) => toLot(t, importBatchId))),
 		fileSells.map((t) => toEvent(t, importBatchId)),
+		carriesActions ? fileActions.map(toAction) : stored?.actions,
 	);
 
 	if (!stored) {
@@ -110,7 +140,7 @@ export function planStock({ stockName, trades, stored, importBatchId, matching =
 			status: replace.ok ? "new" : "invalid",
 			file: { lots: fileBuys.length, sells: fileSells.length },
 			duplicates: { lots: 0, sells: 0 },
-			adds: { lots: fileBuys.length, sells: fileSells.length },
+			adds: { lots: fileBuys.length, sells: fileSells.length, ...(carriesActions && { actions: fileActions.length }) },
 			before: null,
 			options: { keep: { ok: true, after: null }, merge: replace, replace },
 			defaultChoice: replace.ok ? "merge" : "keep",
@@ -133,7 +163,17 @@ export function planStock({ stockName, trades, stored, importBatchId, matching =
 		...buys.matched.map((m) => describeMatch(m, "avgPrice")),
 		...sells.matched.map((m) => describeMatch(m, "price")),
 	];
-	const nothingNew = buys.fresh.length === 0 && sells.fresh.length === 0 && corrections.length === 0;
+	// A split and a bonus can share an ex-date, so actions are told apart by day and type.
+	const slot = (a) => `${dayOf(a.exDate)}|${a.type}`;
+	const storedBySlot = new Map(stored.actions.map((a) => [slot(a), a]));
+	const freshActions = fileActions.filter((a) => !storedBySlot.has(slot(a)));
+	const clashingAction = fileActions.find((a) => {
+		const same = storedBySlot.get(slot(a));
+		return same && (same.ratioFrom !== a.ratioFrom || same.ratioTo !== a.ratioTo);
+	});
+
+	const nothingNew =
+		buys.fresh.length === 0 && sells.fresh.length === 0 && corrections.length === 0 && freshActions.length === 0;
 
 	const correctedLots = new Map(buys.matched.map((m) => [String(m.stored._id), applyMatch(m, "avgPrice")]));
 	const correctedSells = new Map(sells.matched.map((m) => [String(m.stored._id), applyMatch(m, "price")]));
@@ -143,10 +183,14 @@ export function planStock({ stockName, trades, stored, importBatchId, matching =
 	const merge = simulate(
 		sortLots([...mergedLots, ...buys.fresh.map((t) => toLot(t, importBatchId))]),
 		[...mergedSells, ...sells.fresh.map((t) => toEvent(t, importBatchId))],
+		[...stored.actions, ...freshActions.map(toAction)],
 	);
 	if (!before) {
 		merge.ok = false;
 		merge.reason = "Your saved history for this stock has a sale dated before the shares were bought.";
+	} else if (clashingAction) {
+		merge.ok = false;
+		merge.reason = `The file has a different split or bonus on ${dayOf(clashingAction.exDate)} than the one you saved.`;
 	}
 
 	let status = "merge";
@@ -161,7 +205,7 @@ export function planStock({ stockName, trades, stored, importBatchId, matching =
 		status,
 		file: { lots: fileBuys.length, sells: fileSells.length },
 		duplicates: { lots: buys.duplicates, sells: sells.duplicates },
-		adds: { lots: buys.fresh.length, sells: sells.fresh.length },
+		adds: { lots: buys.fresh.length, sells: sells.fresh.length, ...(carriesActions && { actions: freshActions.length }) },
 		corrections,
 		updates: [...correctedLots.values()].map((l) => ({ kind: "lot", doc: l })).concat(
 			[...correctedSells.values()].map((e) => ({ kind: "sell", doc: e })),
@@ -234,6 +278,8 @@ export function parseFiles(files) {
 		matching: parsed[0].matching,
 		skipped,
 		trades,
+		actions: parsed.flatMap((p) => p.actions ?? []),
+		carriesActions: parsed[0].carriesActions ?? false,
 		// One file keeps its own hash, so a re-import of it is still recognised.
 		fileHash: parsed.length === 1 ? parsed[0].hash : hashContent(parsed.map((p) => p.hash).sort().join("|")),
 	};
@@ -244,28 +290,58 @@ export const describeFiles = (files) => files.map((f) => f.fileName).filter(Bool
 export async function planImport(userId, files, { session = null, importBatchId } = {}) {
 	const parsed = parseFiles(files);
 
-	const byName = new Map();
-	for (const t of parsed.trades) {
-		if (!byName.has(t.stockName)) byName.set(t.stockName, []);
-		byName.get(t.stockName).push(t);
+	const userStocks = await Stock.find({ userId }).session(session);
+	const storedByName = new Map();
+	for (const s of userStocks) {
+		for (const name of [...(s.aliases ?? []), s.stockName]) storedByName.set(normalizeSymbol(name), s);
 	}
 
-	const userStocks = await Stock.find({ userId }).session(session);
-	const storedByName = new Map(userStocks.map((s) => [normalizeSymbol(s.stockName), s]));
+	// A file can name a renamed stock by its old and new symbol (ZOMATO and ETERNAL);
+	// both are one stock. Known names come first, then the symbol the instrument
+	// list has today for the trade's name or ISIN.
+	const groups = new Map();
+	const groupOf = ({ stockName, isin }) => {
+		const memo = `${stockName}|${isin ?? ""}`;
+		if (groups.has(memo)) return groups.get(memo);
+		let group = stockName;
+		const stored = storedByName.get(stockName);
+		if (stored) group = normalizeSymbol(stored.stockName);
+		else {
+			// A symbol listed today is taken as written; the ISIN only resolves one that is not.
+			const listed = instrumentMaster.keyForSymbol(stockName)
+				? stockName
+				: instrumentMaster.currentSymbolFor({ key: isin ? `NSE_EQ|${isin}` : undefined, symbol: stockName });
+			const canonical = listed ? normalizeSymbol(listed) : stockName;
+			const storedCanonical = storedByName.get(canonical);
+			group = storedCanonical ? normalizeSymbol(storedCanonical.stockName) : canonical;
+		}
+		groups.set(memo, group);
+		return group;
+	};
+	const byName = new Map();
+	for (const t of parsed.trades) {
+		const group = groupOf(t);
+		if (!byName.has(group)) byName.set(group, []);
+		byName.get(group).push(t);
+	}
 
 	const stocks = [];
 	for (const [stockName, trades] of byName) {
 		const stock = storedByName.get(stockName);
 		const stored = stock ? { stock, ...(await loadLedger(stock._id, session)) } : null;
-		stocks.push(
-			planStock({
+		const otherNames = [...new Set(trades.map((t) => t.stockName))].filter((n) => n !== stockName);
+		stocks.push({
+			...(!stock && otherNames.length && { aliases: otherNames }),
+			...planStock({
 				stockName: stock?.stockName ?? stockName,
 				trades,
 				stored,
 				importBatchId,
 				matching: parsed.matching,
+				fileActions: parsed.actions.filter((a) => groupOf(a) === stockName),
+				carriesActions: parsed.carriesActions,
 			}),
-		);
+		});
 	}
 
 	const untouched = userStocks
@@ -278,6 +354,7 @@ export async function planImport(userId, files, { session = null, importBatchId 
 		matching: parsed.matching,
 		skipped: parsed.skipped,
 		fileHash: parsed.fileHash,
+		carriesActions: parsed.carriesActions,
 		stocks,
 		untouched,
 	};

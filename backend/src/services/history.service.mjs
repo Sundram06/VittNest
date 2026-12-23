@@ -3,6 +3,7 @@ import { History, Stock } from "../models/index.mjs";
 import { toDateOrNow } from "../utils/date.mjs";
 import { addLotAndRebuild, recordSell, withTransaction } from "./ledger.service.mjs";
 import { checkTradingDate } from "./market-calendar.service.mjs";
+import { splitCheckError } from "./stock.service.mjs";
 
 export const listHistoryForUser = async (userId) => {
 	const stocks = await Stock.find({ userId }).select("_id");
@@ -26,6 +27,8 @@ export const createHistory = async (userId, newHistory) => {
 	if (!stock) {
 		return { error: "Stock not found", statusCode: 404 };
 	}
+	const blocked = splitCheckError(stock);
+	if (blocked) return blocked;
 
 	const saved = await addLotAndRebuild(stock, history);
 	if (saved.error) return saved;
@@ -51,6 +54,8 @@ export const sellHistory = async (userId, { quantity, avgPrice, date, stockId })
 	if (!stock) {
 		return { error: "Stock not found", statusCode: 404 };
 	}
+	const blocked = splitCheckError(stock);
+	if (blocked) return blocked;
 
 	return withTransaction((session) =>
 		recordSell({

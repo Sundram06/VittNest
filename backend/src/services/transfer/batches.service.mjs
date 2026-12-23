@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { AppError } from "../../errors/app-error.mjs";
-import { History, ImportBatch, SellEvent, Stock } from "../../models/index.mjs";
+import { CorporateAction, History, ImportBatch, SellEvent, Stock } from "../../models/index.mjs";
 import { withTransaction } from "../ledger.service.mjs";
 import { subscriptionService } from "../subscription.service.mjs";
 import { portfolioEvents } from "../portfolio-events.mjs";
@@ -73,12 +73,14 @@ export async function undoImport(userId, batchId) {
 		for (const entry of doc.entries) {
 			await SellEvent.deleteMany({ stockId: entry.stockId }, { session });
 			await History.deleteMany({ stockId: entry.stockId }, { session });
+			await CorporateAction.deleteMany({ stockId: entry.stockId }, { session });
 			await Stock.deleteOne({ _id: entry.stockId }, { session });
 			const before = entry.before;
 			if (!before?.stock) continue;
 			await Stock.collection.insertOne(before.stock, { session });
 			if (before.lots?.length) await History.collection.insertMany(before.lots, { session });
 			if (before.events?.length) await SellEvent.collection.insertMany(before.events, { session });
+			if (before.actions?.length) await CorporateAction.collection.insertMany(before.actions, { session });
 		}
 
 		doc.status = "UNDONE";
@@ -88,7 +90,12 @@ export async function undoImport(userId, batchId) {
 	});
 
 	for (const entry of batch.entries) {
-		if (entry.before?.stock) subscriptionService.addSymbol(entry.stockName, entry.before.stock.instrumentKey);
+		if (entry.before?.stock) subscriptionService.addSymbol(
+				entry.stockName,
+				entry.before.stock.instrumentKey,
+				entry.before.stock.exchangeToken,
+				entry.before.stock.exchange,
+			);
 	}
 	portfolioEvents.holdingsChanged(userId);
 	return { batch: describeBatch(batch.toObject()) };
