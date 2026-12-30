@@ -31,7 +31,7 @@ Extract/rebuild instruments list from raw Upstox data:
 ```bash
 npm run extract:instruments   # Reads complete.json → writes assets/instruments.json
 npm run env:check             # Validate required env vars are present
-npm run sync:instruments      # Dry run of the daily instrument sync; -- --apply writes after a backup
+npm run sync:instruments      # Dry run of the daily instrument sync, plus holdings waiting for an answer; -- --apply writes after a backup
 ```
 
 ### Frontend (`/frontend`)

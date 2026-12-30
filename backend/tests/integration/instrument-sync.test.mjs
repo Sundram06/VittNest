@@ -8,7 +8,7 @@ vi.mock("../../src/services/market-calendar.service.mjs", () => ({
 
 const { CorporateAction, History, SellEvent, Stock } = await import("../../src/models/index.mjs");
 const { instrumentMaster } = await import("../../src/services/instrument-master.service.mjs");
-const { syncStocks } = await import("../../src/services/instrument-sync.service.mjs");
+const { listAwaitingAnswer, syncStocks } = await import("../../src/services/instrument-sync.service.mjs");
 const { loadBundledSymbolChanges, useSymbolChanges } = await import("../../src/services/symbol-change.service.mjs");
 const { createStockForUser, dismissIsinChange, dismissPriceHint } = await import("../../src/services/stock.service.mjs");
 const { checkPrices } = await import("../../src/services/price-check.service.mjs");
@@ -427,5 +427,30 @@ describe("a share listed only on BSE", () => {
 		const moved = await Stock.findById(stock._id).lean();
 		expect(moved.exchange).toBeUndefined();
 		expect(moved).toMatchObject({ instrumentKey: "NSE_EQ|INE447A01015", exchangeToken: "1005" });
+	});
+});
+
+describe("holdings waiting for an answer", () => {
+	const names = async () => (await listAwaitingAnswer()).map((s) => s.stockName);
+
+	it("still lists a saved flag when a later sync has nothing to change, until it is answered", async () => {
+		const stock = await holding("SAMPLESPLIT", "NSE_EQ|INE111A01011");
+		await holding("STEADY", "NSE_EQ|INE333C01011");
+		await syncStocks();
+		expect((await syncStocks({ apply: false })).changes).toHaveLength(0);
+		expect(await names()).toEqual(["SAMPLESPLIT"]);
+
+		await dismissIsinChange(userId, String(stock._id));
+		expect(await names()).toEqual([]);
+	});
+
+	it("lists price hints and unlisted holdings, but not a stock with nothing held", async () => {
+		await holding("DELISTED", "NSE_EQ|INE444D01011");
+		await holding("STEADY", "NSE_EQ|INE333C01011");
+		const sold = await holding("GONE", "NSE_EQ|INE555E01011");
+		await Stock.updateOne({ _id: sold._id }, { $set: { quantity: 0 } });
+		await syncStocks();
+		await checkPrices({ candlesFor: async () => [{ date: "2025-01-02", price: 100, high: 102, low: 98 }] });
+		expect(await names()).toEqual(["DELISTED", "STEADY"]);
 	});
 });
